@@ -5,7 +5,7 @@ import * as db from "./db.js";
 import {
   addCharacter, addScene, beatById, characterById, createProject, exportJSON,
   importJSON, moveScene, normalizeProject, projectToMarkdown, removeCharacter,
-  removeScene, reorderScene, sceneById, slugify, touch,
+  progress, removeScene, reorderScene, sceneById, slugify, touch,
 } from "./model.js";
 import {
   beatView, boardView, bottomNav, characterView, charactersView, checkView,
@@ -63,6 +63,9 @@ function render() {
   let title = project.title || "Tanpa judul";
   let sub = "";
   let body = "";
+  // Kemajuan cukup "12/15" kecil di kepala papan. Tanpa kalimat.
+  const headMeta = s.kind === "tab" && tab === "papan"
+    ? `${progress(project).filled}/15` : "";
 
   if (s.kind === "tab") {
     body = { cerita: identityView, papan: boardView, tokoh: charactersView,
@@ -91,6 +94,7 @@ function render() {
     <header class="top">
       <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
       <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>
+      ${headMeta ? `<span class="head-meta">${headMeta}</span>` : ""}
     </header>
     ${body}
     ${bottomNav(tab)}`;
@@ -283,9 +287,9 @@ document.addEventListener("visibilitychange", () => {
   try {
     await refresh();
   } catch {
-    root.innerHTML = `<div class="hero"><h1>Papan Cerita</h1>
-      <p>Penyimpanan lokalnya tidak bisa dibuka di browser ini.
-      Coba buka di Safari atau Chrome biasa, bukan mode privat.</p></div>`;
+    root.innerHTML = `<div class="page-head"><h1>Papan Cerita</h1></div>
+      <p class="quiet">Penyimpanan lokalnya tidak bisa dibuka di browser ini.
+      Coba buka di Safari atau Chrome biasa, bukan mode privat.</p>`;
     return;
   }
   render();

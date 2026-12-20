@@ -56,9 +56,9 @@ export const isPillar = (id) => PILLARS.includes(Number(id));
 
 export const STATUSES = ["ide", "dirancang", "ditulis", "selesai"];
 export const EMOTIONS = {
-  naik: { label: "Naik", mark: "↑" },
-  turun: { label: "Turun", mark: "↓" },
-  datar: { label: "Datar", mark: "—" },
+  naik: { label: "naik", mark: "↗" },
+  turun: { label: "turun", mark: "↘" },
+  datar: { label: "datar", mark: "→" },
 };
 
 export function uid() {
@@ -82,7 +82,9 @@ export function createProject(title = "", opts = {}) {
     form: "",         // cerita bersambung / novel / film / cerita pendek
     target: "",       // perkiraan bab atau adegan, bebas
     note: "",
-    beats: Object.fromEntries(BEATS.map((b) => [b.id, { text: "", note: "" }])),
+    // startedAt/updatedAt dicatat diam-diam untuk kelak; tidak ditampilkan.
+    beats: Object.fromEntries(BEATS.map((b) => [b.id,
+      { text: "", note: "", startedAt: null, updatedAt: null }])),
     scenes: [],
     characters: [],
     createdAt: t,
@@ -94,6 +96,27 @@ export function touch(project, opts = {}) {
   project.updatedAt = opts.now || now();
   return project;
 }
+
+// Catatan waktu diam-diam: beat mulai saat pertama ada isinya.
+// Tidak ada tanggal yang ditampilkan di permukaan.
+export function markBeat(project, id, at = now()) {
+  const v = project.beats[Number(id)];
+  if (!v) return;
+  v.startedAt = v.startedAt || at;
+  v.updatedAt = at;
+}
+
+// Kata yang sudah tertulis di adegan: isi adegannya, bukan judul dan
+// bukan field perkiraan kata.
+export const SCENE_WORD_FIELDS = ["what", "change", "hook", "want", "obstacle", "note"];
+export const countWords = (text) => {
+  const t = str(text).trim();
+  return t ? t.split(/\s+/).length : 0;
+};
+export const sceneWordCount = (s) =>
+  SCENE_WORD_FIELDS.reduce((n, k) => n + countWords(s?.[k]), 0);
+export const beatWordCount = (project, beatId) =>
+  scenesOf(project, beatId).reduce((n, s) => n + sceneWordCount(s), 0);
 
 // --- Adegan -----------------------------------------------------------------
 
@@ -125,8 +148,14 @@ export function addScene(project, beatId = null, fields = {}) {
     status: STATUSES.includes(fields.status) ? fields.status : "ide",
     characterIds: Array.isArray(fields.characterIds) ? [...fields.characterIds] : [],
     note: str(fields.note),
+    createdAt: typeof fields.createdAt === "string" ? fields.createdAt
+      : fields.createdAt === null ? null : now(),
+    updatedAt: typeof fields.updatedAt === "string" ? fields.updatedAt
+      : fields.updatedAt === null ? null
+      : (typeof fields.createdAt === "string" ? fields.createdAt : now()),
   };
   project.scenes.push(scene);
+  if (key !== null && scene.createdAt) markBeat(project, key, scene.createdAt);
   return scene;
 }
 
@@ -150,6 +179,8 @@ export function moveScene(project, id, beatId) {
   if (to !== null && !beatById(to)) return false;
   if (from === to) return true;
   scene.beatId = to;
+  scene.updatedAt = now();
+  if (to !== null) markBeat(project, to, scene.updatedAt);
   scene.order = scenesOf(project, to).filter((s) => s.id !== id).length;
   renumber(project, from);
   renumber(project, to);
@@ -258,13 +289,17 @@ export function normalizeProject(raw) {
   if (typeof raw.updatedAt === "string") p.updatedAt = raw.updatedAt;
   for (const b of BEATS) {
     const v = raw.beats?.[b.id] ?? raw.beats?.[String(b.id)];
-    if (v && typeof v === "object") p.beats[b.id] = { text: str(v.text), note: str(v.note) };
-    else if (typeof v === "string") p.beats[b.id] = { text: v, note: "" };
+    if (v && typeof v === "object") p.beats[b.id] = { text: str(v.text), note: str(v.note),
+      startedAt: typeof v.startedAt === "string" ? v.startedAt : null,
+      updatedAt: typeof v.updatedAt === "string" ? v.updatedAt : null };
+    else if (typeof v === "string") p.beats[b.id] = { text: v, note: "", startedAt: null, updatedAt: null };
   }
   p.characters = [];
   for (const c of Array.isArray(raw.characters) ? raw.characters : []) {
     if (c && typeof c === "object") addCharacter(p, c);
   }
+  const beatTimes = Object.fromEntries(BEATS.map((b) =>
+    [b.id, { startedAt: p.beats[b.id].startedAt, updatedAt: p.beats[b.id].updatedAt }]));
   p.scenes = [];
   const scenes = (Array.isArray(raw.scenes) ? raw.scenes : [])
     .filter((s) => s && typeof s === "object")
@@ -273,9 +308,13 @@ export function normalizeProject(raw) {
     const beatId = s.beatId == null || !beatById(s.beatId) ? null : Number(s.beatId);
     addScene(p, beatId, {
       ...s,
+      createdAt: typeof s.createdAt === "string" ? s.createdAt : null,
+      updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : null,
       characterIds: (s.characterIds || []).filter((id) => characterById(p, id)),
     });
   }
+  // Impor tidak mengarang tanggal: kembalikan catatan waktu apa adanya.
+  for (const b of BEATS) Object.assign(p.beats[b.id], beatTimes[b.id]);
   return p;
 }
 

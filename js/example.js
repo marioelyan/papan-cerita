@@ -33,7 +33,7 @@ export function exampleProject() {
   });
 
   const beats = {
-    1: "Laras makan sendirian di apartemen kecil, dikelilingi kotak kemasan yang belum dibuka.",
+    1: "Laras makan sendirian di apartemen kecil, dikelilingi kotak kemasan yang belum dibuka. Telepon dari kampung ia biarkan berdering sampai mati sendiri.",
     2: "Pakde Wiryo, sambil mengaduk teh: tempat itu tidak pernah menahan orang, orangnya saja yang selalu kembali.",
     3: "Warung ibunya masih buka seadanya. Buku utang penuh nama, dapur berbau bawang, dan semua orang memanggil Laras seperti ia baru pergi kemarin.",
     4: "Surat dari bank: warung itu jaminan utang yang tidak pernah diceritakan ibunya. Tiga puluh hari.",
@@ -48,6 +48,13 @@ export function exampleProject() {
   };
   for (const [id, text] of Object.entries(beats)) p.beats[id].text = text;
 
+  addScene(p, 1, {
+    title: "Telepon yang dibiarkan berdering", emotion: "turun", status: "dirancang",
+    what: "Laras makan nasi bungkus di lantai apartemennya, di antara kotak kemasan yang belum dibuka. Ponselnya berdering dari kampung; ia menatapnya sampai berhenti, lalu lanjut makan.",
+    change: "Pembaca tahu ada yang ia hindari, jauh sebelum tahu apa.",
+    hook: "Panggilan berikutnya tidak ia biarkan mati.",
+    characterIds: [laras.id],
+  });
   addScene(p, 4, {
     title: "Surat dari bank", emotion: "turun", status: "dirancang",
     what: "Laras membuka laci kasir mencari sertifikat, menemukan surat peringatan terakhir.",

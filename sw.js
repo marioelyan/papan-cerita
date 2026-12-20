@@ -1,6 +1,6 @@
 // sw.js — offline sungguhan. Naikkan versi cache ini setiap kali
 // berkas aplikasi berubah, supaya perangkat mengambil yang baru.
-const CACHE = "papan-cerita-v2";
+const CACHE = "papan-cerita-v3";
 
 const ASSETS = [
   ".",

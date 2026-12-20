@@ -4,12 +4,12 @@
 import * as db from "./db.js";
 import {
   addCharacter, addScene, beatById, characterById, createProject, exportJSON,
-  importJSON, moveScene, normalizeProject, projectToMarkdown, removeCharacter,
-  progress, removeScene, reorderScene, sceneById, slugify, touch,
+  importJSON, markBeat, moveScene, normalizeProject, projectToMarkdown,
+  removeCharacter, removeScene, reorderScene, sceneById, sceneWordCount, slugify, touch,
 } from "./model.js";
 import {
   beatView, boardView, bottomNav, characterView, charactersView, checkView,
-  esc, identityView, looseView, projectsView, sceneView,
+  esc, identityView, looseView, num, projectsView, sceneView,
 } from "./views.js";
 import { exampleProject } from "./example.js";
 
@@ -63,25 +63,21 @@ function render() {
   let title = project.title || "Tanpa judul";
   let sub = "";
   let body = "";
-  // Kemajuan cukup "12/15" kecil di kepala papan. Tanpa kalimat.
-  const headMeta = s.kind === "tab" && tab === "papan"
-    ? `${progress(project).filled}/15` : "";
+  let ownHead = false; // detail beat dan form adegan punya kepala sendiri
 
   if (s.kind === "tab") {
     body = { cerita: identityView, papan: boardView, tokoh: charactersView,
              periksa: checkView }[tab](project);
   } else if (s.kind === "beat") {
-    const b = beatById(s.beatId);
-    title = `${b.id}. ${b.name}`; sub = b.en;
-    body = beatView(project, b);
+    ownHead = true;
+    body = beatView(project, beatById(s.beatId));
   } else if (s.kind === "loose") {
     title = "Adegan lepas"; sub = project.title;
     body = looseView(project);
   } else if (s.kind === "scene") {
     const sc = sceneById(project, s.sceneId);
     if (!sc) { stack.pop(); return render(); }
-    title = "Adegan";
-    sub = sc.beatId ? `${sc.beatId}. ${beatById(sc.beatId).name}` : "Lepas, belum ditempel";
+    ownHead = true;
     body = sceneView(project, sc);
   } else if (s.kind === "character") {
     const c = characterById(project, s.characterId);
@@ -91,17 +87,30 @@ function render() {
   }
 
   root.innerHTML = `
-    <header class="top">
+    ${ownHead ? "" : `<header class="top">
       <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
       <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>
-      ${headMeta ? `<span class="head-meta">${headMeta}</span>` : ""}
-    </header>
+    </header>`}
     ${body}
     ${bottomNav(tab)}`;
+  growAll();
 }
 
+// Bidang tulis memanjang mengikuti isi, tanpa lubang kosong.
+function grow(el) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
+}
+function growAll() {
+  root.querySelectorAll("textarea.auto").forEach((el) => {
+    if (el.offsetParent !== null) grow(el); // yang terlipat menunggu dibuka
+  });
+}
+root.addEventListener("toggle", growAll, true);
+
 const focusTitle = () => requestAnimationFrame(() =>
-  root.querySelector("input.title")?.focus());
+  root.querySelector("input.title, textarea.title")?.focus());
 
 async function refresh() {
   projects = (await db.listProjects()).map(normalizeProject);
@@ -149,6 +158,11 @@ async function importFile(file) {
 // --- Kejadian ---------------------------------------------------------------
 
 root.addEventListener("click", async (event) => {
+  const bubble = root.querySelector(".info-bubble:not([hidden])");
+  if (bubble && !event.target.closest(".info-btn, .info-bubble")) {
+    bubble.hidden = true;
+    root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
+  }
   const el = event.target.closest("[data-action]");
   if (!el || el.disabled) return;
   const { action, id, beat, value } = el.dataset;
@@ -198,11 +212,36 @@ root.addEventListener("click", async (event) => {
       go({ kind: "scene", sceneId: s.id, tab: "papan" });
       return focusTitle();
     }
-    case "scene-up": reorderScene(project, id, -1); save(); return render();
-    case "scene-down": reorderScene(project, id, 1); save(); return render();
+    case "beat-info": {
+      const b = root.querySelector(".info-bubble");
+      if (b) { b.hidden = !b.hidden; el.setAttribute("aria-expanded", String(!b.hidden)); }
+      return;
+    }
+    case "open-picker": root.querySelector(".picker")?.removeAttribute("hidden"); return;
+    case "close-picker": root.querySelector(".picker")?.setAttribute("hidden", ""); return;
+    case "pick-home": {
+      const to = beat === "" || beat == null ? null : Number(beat);
+      if (moveScene(project, screen().sceneId, to)) {
+        save();
+        toast(to === null ? "Adegannya dilepas." : `Ditempel ke ${beatById(to).name}.`);
+      }
+      return render();
+    }
+    case "scene-up":
+    case "scene-down": {
+      reorderScene(project, id, action === "scene-up" ? -1 : 1);
+      save(); render();
+      root.querySelector("details.detail")?.setAttribute("open", "");
+      growAll();
+      return;
+    }
     case "set-emotion": {
       const s = sceneById(project, screen().sceneId);
-      if (s) { s.emotion = value; save(); render(); }
+      if (s) {
+        s.emotion = value; s.updatedAt = new Date().toISOString(); save();
+        root.querySelectorAll(".emo-pill").forEach((b) =>
+          b.setAttribute("aria-pressed", String(b.dataset.value === value)));
+      }
       return;
     }
     case "toggle-character": {
@@ -254,28 +293,38 @@ function onField(event) {
   if (!project || !el.dataset) return;
   const s = screen();
 
-  if (el.dataset.actionChange === "move-scene") {
-    if (moveScene(project, s.sceneId, el.value === "" ? null : Number(el.value))) {
-      save();
-      toast(el.value === "" ? "Adegannya dilepas." : `Ditempel ke ${beatById(el.value).name}.`);
-      render();
-    }
-    return;
-  }
   if (el.dataset.field) project[el.dataset.field] = el.value;
   else if (el.dataset.beatField && s.kind === "beat") {
     project.beats[s.beatId][el.dataset.beatField] = el.value;
+    if (el.value.trim()) markBeat(project, s.beatId);
   } else if (el.dataset.sceneField && s.kind === "scene") {
     const sc = sceneById(project, s.sceneId);
-    if (sc) sc[el.dataset.sceneField] = el.value;
+    if (sc) {
+      sc[el.dataset.sceneField] = el.value;
+      sc.updatedAt = new Date().toISOString();
+      if (sc.beatId !== null) markBeat(project, sc.beatId, sc.updatedAt);
+      const wc = root.querySelector("[data-word-count]");
+      if (wc) {
+        const n = sceneWordCount(sc);
+        wc.textContent = `${num(n)} kata`;
+        wc.classList.toggle("zero", !n);
+      }
+    }
   } else if (el.dataset.characterField && s.kind === "character") {
     const c = characterById(project, s.characterId);
     if (c) c[el.dataset.characterField] = el.value;
   } else return;
+  if (el.tagName === "TEXTAREA" && el.classList.contains("auto")) grow(el);
   save();
 }
 root.addEventListener("input", onField);
 root.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") onField(e); });
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  root.querySelector(".info-bubble")?.setAttribute("hidden", "");
+  root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
+  root.querySelector(".picker")?.setAttribute("hidden", "");
+});
 
 // Jangan sampai isian terakhir hilang saat aplikasi ditutup.
 addEventListener("pagehide", () => { if (project) db.saveProject(project); });

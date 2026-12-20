@@ -120,3 +120,36 @@ test("cerita contoh hidup tapi belum lengkap", () => {
   assert.equal(g.loose, 2);
   assert.equal(p.characters.length, 3);
 });
+
+import { beatWordCount, countWords, sceneWordCount } from "../js/model.js";
+
+test("jumlah kata adegan: isi adegan saja, bukan judul atau perkiraan", () => {
+  const p = createProject("Uji");
+  const s = addScene(p, 1, { title: "Judul yang panjang sekali", words: "2000",
+    what: "Satu dua tiga.", change: "Empat lima", hook: "Enam",
+    want: "Tujuh", obstacle: "Delapan", note: "Sembilan sepuluh" });
+  assert.equal(sceneWordCount(s), 10);
+  assert.equal(countWords("  spasi   ganda\nbaris "), 3);
+  assert.equal(countWords(""), 0);
+});
+
+test("jumlah kata beat dari adegannya, bukan teks ketukan atau adegan lepas", () => {
+  const p = createProject("Uji");
+  p.beats[1].text = "Teks ketukan yang panjang tidak ikut dihitung sama sekali.";
+  addScene(p, 1, { what: "Satu dua tiga" });
+  addScene(p, 1, { what: "Empat lima", hook: "Enam" });
+  addScene(p, null, { what: "Lepas tidak masuk beat mana pun" });
+  assert.equal(beatWordCount(p, 1), 6);
+  assert.equal(beatWordCount(p, 2), 0);
+});
+
+test("data lama tanpa catatan waktu tetap terbaca, tanpa tanggal karangan", () => {
+  const [p] = importJSON(JSON.stringify({ projects: [{ title: "Lama",
+    beats: { 1: { text: "Pembuka", note: "" } },
+    scenes: [{ title: "Adegan", beatId: 1, what: "Terjadi sesuatu" }] }] }));
+  assert.equal(p.beats[1].startedAt, null);
+  assert.equal(p.scenes[0].createdAt, null);
+  assert.equal(beatWordCount(p, 1), 2);
+  const [back] = importJSON(exportJSON([p]));
+  assert.deepEqual(back, p);
+});

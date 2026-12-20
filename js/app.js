@@ -1,0 +1,295 @@
+// app.js — pengendali: keadaan layar, kejadian, dan penyimpanan otomatis.
+// Logikanya di model.js, tampilannya di views.js, datanya di db.js.
+
+import * as db from "./db.js";
+import {
+  addCharacter, addScene, beatById, characterById, createProject, exportJSON,
+  importJSON, moveScene, normalizeProject, projectToMarkdown, removeCharacter,
+  removeScene, reorderScene, sceneById, slugify, touch,
+} from "./model.js";
+import {
+  beatView, boardView, bottomNav, characterView, charactersView, checkView,
+  esc, identityView, looseView, projectsView, sceneView,
+} from "./views.js";
+import { exampleProject } from "./example.js";
+
+const root = document.getElementById("app");
+
+let projects = [];
+let project = null;
+// Tumpukan layar sederhana. Tab mengosongkannya, tombol kembali menguranginya.
+let stack = [{ kind: "projects" }];
+const screen = () => stack[stack.length - 1];
+
+let saveTimer = null;
+function save() {
+  if (!project) return;
+  touch(project);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    db.saveProject(project).catch(() => toast("Gagal menyimpan. Ekspor cadangan dulu ya."));
+  }, 250);
+}
+async function saveNow() {
+  if (!project) return;
+  clearTimeout(saveTimer);
+  touch(project);
+  await db.saveProject(project);
+}
+
+function toast(text) {
+  document.querySelector(".toast")?.remove();
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = text;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function go(next, { replace = false } = {}) {
+  if (replace) stack = [stack[0], next];
+  else stack.push(next);
+  render();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  const s = screen();
+  if (s.kind === "projects" || !project) {
+    root.innerHTML = projectsView(projects);
+    return;
+  }
+  const tab = s.tab || "papan";
+  let title = project.title || "Tanpa judul";
+  let sub = "";
+  let body = "";
+
+  if (s.kind === "tab") {
+    body = { cerita: identityView, papan: boardView, tokoh: charactersView,
+             periksa: checkView }[tab](project);
+  } else if (s.kind === "beat") {
+    const b = beatById(s.beatId);
+    title = `${b.id}. ${b.name}`; sub = b.en;
+    body = beatView(project, b);
+  } else if (s.kind === "loose") {
+    title = "Adegan lepas"; sub = project.title;
+    body = looseView(project);
+  } else if (s.kind === "scene") {
+    const sc = sceneById(project, s.sceneId);
+    if (!sc) { stack.pop(); return render(); }
+    title = "Adegan";
+    sub = sc.beatId ? `${sc.beatId}. ${beatById(sc.beatId).name}` : "Lepas, belum ditempel";
+    body = sceneView(project, sc);
+  } else if (s.kind === "character") {
+    const c = characterById(project, s.characterId);
+    if (!c) { stack.pop(); return render(); }
+    title = "Tokoh"; sub = project.title;
+    body = characterView(project, c);
+  }
+
+  root.innerHTML = `
+    <header class="top">
+      <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
+      <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>
+    </header>
+    ${body}
+    ${bottomNav(tab)}`;
+}
+
+const focusTitle = () => requestAnimationFrame(() =>
+  root.querySelector("input.title")?.focus());
+
+async function refresh() {
+  projects = (await db.listProjects()).map(normalizeProject);
+}
+
+async function openProject(id, tab = "papan") {
+  await saveNow().catch(() => {});
+  project = projects.find((p) => p.id === id) || null;
+  if (!project) return;
+  stack = [{ kind: "projects" }, { kind: "tab", tab }];
+  render();
+  window.scrollTo(0, 0);
+}
+
+function download(name, text, type = "application/json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+async function importFile(file) {
+  try {
+    const incoming = importJSON(await file.text());
+    const known = new Set(projects.map((p) => p.id));
+    const clash = incoming.filter((p) => known.has(p.id)).length;
+    const ok = confirm(
+      `Impor ${incoming.length} cerita?` +
+      (clash ? `\n\n${clash} di antaranya sudah ada di sini dan akan ditimpa versi berkas.` : ""));
+    if (!ok) return;
+    await db.saveMany(incoming);
+    await refresh();
+    stack = [{ kind: "projects" }];
+    project = null;
+    render();
+    toast(`${incoming.length} cerita diimpor.`);
+  } catch (e) {
+    alert(e.message || "Berkasnya tidak bisa diimpor.");
+  }
+}
+
+// --- Kejadian ---------------------------------------------------------------
+
+root.addEventListener("click", async (event) => {
+  const el = event.target.closest("[data-action]");
+  if (!el || el.disabled) return;
+  const { action, id, beat, value } = el.dataset;
+  const tab = screen().tab || "papan";
+
+  switch (action) {
+    case "open-project": return openProject(id);
+    case "new-project": {
+      project = createProject("");
+      projects.unshift(project);
+      await db.saveProject(project);
+      stack = [{ kind: "projects" }, { kind: "tab", tab: "cerita" }];
+      render(); focusTitle();
+      return;
+    }
+    case "load-example": {
+      const p = exampleProject();
+      projects.unshift(p);
+      await db.saveProject(p);
+      return openProject(p.id, "papan");
+    }
+    case "export-all":
+      if (!projects.length) return toast("Belum ada cerita untuk diekspor.");
+      return download(`papan-cerita-${stamp()}.json`, exportJSON(projects));
+    case "import": {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/json,.json";
+      input.onchange = () => input.files[0] && importFile(input.files[0]);
+      return input.click();
+    }
+    case "tab": await saveNow().catch(() => {}); return go({ kind: "tab", tab: id }, { replace: true });
+    case "back": {
+      await saveNow().catch(() => {});
+      stack.pop();
+      if (screen().kind === "projects") { await refresh(); project = null; }
+      render(); window.scrollTo(0, 0);
+      return;
+    }
+    case "open-beat": return go({ kind: "beat", beatId: Number(id), tab: "papan" });
+    case "open-loose": return go({ kind: "loose", tab: "papan" });
+    case "open-scene": return go({ kind: "scene", sceneId: id, tab });
+    case "open-character": return go({ kind: "character", characterId: id, tab: "tokoh" });
+    case "add-scene": {
+      const s = addScene(project, beat === "" || beat == null ? null : Number(beat));
+      save();
+      go({ kind: "scene", sceneId: s.id, tab: "papan" });
+      return focusTitle();
+    }
+    case "scene-up": reorderScene(project, id, -1); save(); return render();
+    case "scene-down": reorderScene(project, id, 1); save(); return render();
+    case "set-emotion": {
+      const s = sceneById(project, screen().sceneId);
+      if (s) { s.emotion = value; save(); render(); }
+      return;
+    }
+    case "toggle-character": {
+      const s = sceneById(project, screen().sceneId);
+      if (!s) return;
+      s.characterIds = s.characterIds.includes(id)
+        ? s.characterIds.filter((x) => x !== id) : [...s.characterIds, id];
+      save();
+      el.setAttribute("aria-pressed", String(s.characterIds.includes(id)));
+      return;
+    }
+    case "add-character": {
+      const c = addCharacter(project);
+      save();
+      go({ kind: "character", characterId: c.id, tab: "tokoh" });
+      return focusTitle();
+    }
+    case "delete-scene": {
+      const s = sceneById(project, screen().sceneId);
+      if (!confirm(`Hapus adegan "${s?.title || "tanpa judul"}"? Ini tidak bisa dibatalkan.`)) return;
+      removeScene(project, s.id); await saveNow();
+      stack.pop(); return render();
+    }
+    case "delete-character": {
+      const c = characterById(project, screen().characterId);
+      if (!confirm(`Hapus tokoh "${c?.name || "tanpa nama"}"?`)) return;
+      removeCharacter(project, c.id); await saveNow();
+      stack.pop(); return render();
+    }
+    case "delete-project": {
+      if (!confirm(`Hapus "${project.title || "cerita ini"}" beserta semua ketukan dan adegannya?\n\nIni tidak bisa dibatalkan. Ekspor dulu kalau ragu.`)) return;
+      await db.deleteProject(project.id);
+      project = null;
+      await refresh();
+      stack = [{ kind: "projects" }];
+      return render();
+    }
+    case "export-md":
+      return download(`${slugify(project.title)}.md`,
+        projectToMarkdown(project), "text/markdown");
+    case "export-project":
+      return download(`${slugify(project.title)}-${stamp()}.json`, exportJSON([project]));
+  }
+});
+
+// Isian tersimpan sendiri sambil mengetik, tanpa tombol simpan.
+function onField(event) {
+  const el = event.target;
+  if (!project || !el.dataset) return;
+  const s = screen();
+
+  if (el.dataset.actionChange === "move-scene") {
+    if (moveScene(project, s.sceneId, el.value === "" ? null : Number(el.value))) {
+      save();
+      toast(el.value === "" ? "Adegannya dilepas." : `Ditempel ke ${beatById(el.value).name}.`);
+      render();
+    }
+    return;
+  }
+  if (el.dataset.field) project[el.dataset.field] = el.value;
+  else if (el.dataset.beatField && s.kind === "beat") {
+    project.beats[s.beatId][el.dataset.beatField] = el.value;
+  } else if (el.dataset.sceneField && s.kind === "scene") {
+    const sc = sceneById(project, s.sceneId);
+    if (sc) sc[el.dataset.sceneField] = el.value;
+  } else if (el.dataset.characterField && s.kind === "character") {
+    const c = characterById(project, s.characterId);
+    if (c) c[el.dataset.characterField] = el.value;
+  } else return;
+  save();
+}
+root.addEventListener("input", onField);
+root.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") onField(e); });
+
+// Jangan sampai isian terakhir hilang saat aplikasi ditutup.
+addEventListener("pagehide", () => { if (project) db.saveProject(project); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && project) db.saveProject(project);
+});
+
+(async () => {
+  try {
+    await refresh();
+  } catch {
+    root.innerHTML = `<div class="hero"><h1>Papan Cerita</h1>
+      <p>Penyimpanan lokalnya tidak bisa dibuka di browser ini.
+      Coba buka di Safari atau Chrome biasa, bukan mode privat.</p></div>`;
+    return;
+  }
+  render();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+})();

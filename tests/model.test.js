@@ -1,0 +1,122 @@
+// Uji logika data. Jalan dengan: node --test
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  BEATS, PILLARS, addCharacter, addScene, checkProject, createProject,
+  exportJSON, importJSON, moveScene, progress, projectToMarkdown,
+  removeCharacter, removeScene, reorderScene, scenesOf,
+} from "../js/model.js";
+import { exampleProject } from "../js/example.js";
+
+test("lima belas ketukan, tiga babak, lima tiang", () => {
+  assert.equal(BEATS.length, 15);
+  assert.deepEqual([...new Set(BEATS.map((b) => b.act))], [1, 2, 3]);
+  assert.deepEqual(PILLARS, [1, 4, 9, 11, 15]);
+  assert.ok(BEATS.every((b) => b.q.endsWith("?")));
+});
+
+test("proyek baru kosong dan tidak terkunci apa pun", () => {
+  const p = createProject("Uji");
+  assert.equal(Object.keys(p.beats).length, 15);
+  assert.deepEqual(progress(p),
+    { filled: 0, total: 15, pillars: 0, pillarsTotal: 5, scenes: 0, loose: 0 });
+  const c = checkProject(p);
+  assert.equal(c.emptyBeats.length, 15);
+  assert.equal(c.emptyPillars.length, 5);
+});
+
+test("adegan lepas bisa ditempel, dipindah, dan dilepas lagi", () => {
+  const p = createProject("Uji");
+  const a = addScene(p, null, { title: "Hujan" });
+  const b = addScene(p, 8, { title: "Rawon" });
+  assert.equal(scenesOf(p, null).length, 1);
+
+  assert.equal(moveScene(p, a.id, 8), true);
+  assert.deepEqual(scenesOf(p, 8).map((s) => s.title), ["Rawon", "Hujan"]);
+  assert.equal(scenesOf(p, null).length, 0);
+
+  assert.equal(moveScene(p, a.id, 9), true);
+  assert.deepEqual(scenesOf(p, 8).map((s) => s.id), [b.id]);
+  assert.equal(scenesOf(p, 9)[0].order, 0);
+
+  assert.equal(moveScene(p, a.id, null), true);
+  assert.equal(scenesOf(p, null)[0].id, a.id);
+  assert.equal(moveScene(p, a.id, 99), false); // ketukan yang tidak ada
+});
+
+test("urut ulang di dalam satu ketukan", () => {
+  const p = createProject("Uji");
+  const [a, b, c] = ["A", "B", "C"].map((t) => addScene(p, 8, { title: t }));
+  assert.equal(reorderScene(p, c.id, -1), true);
+  assert.deepEqual(scenesOf(p, 8).map((s) => s.title), ["A", "C", "B"]);
+  assert.equal(reorderScene(p, a.id, -1), false); // sudah paling atas
+  removeScene(p, c.id);
+  assert.deepEqual(scenesOf(p, 8).map((s) => [s.title, s.order]), [["A", 0], ["B", 1]]);
+  assert.ok(b);
+});
+
+test("ketukan berisi adegan dianggap terisi meski teksnya kosong", () => {
+  const p = createProject("Uji");
+  addScene(p, 1, { title: "Pembuka" });
+  p.beats[4].text = "Surat dari bank.";
+  assert.equal(progress(p).filled, 2);
+  assert.equal(progress(p).pillars, 2);
+});
+
+test("Periksa menghitung dari data sungguhan, tanpa skor", () => {
+  const p = createProject("Uji");
+  p.beats[1].text = "Sendirian.";
+  p.beats[15].text = "Semeja dengan satu gang.";
+  addScene(p, 8, { title: "Datar" });                                  // tanpa perubahan, tanpa kait
+  addScene(p, 8, { title: "Naik", emotion: "naik", hook: "Map Rani." });
+  addScene(p, null, { title: "Lepas" });
+  const c = checkProject(p);
+  assert.equal(c.looseScenes.length, 1);
+  assert.deepEqual(c.withoutChange.map((s) => s.title), ["Datar"]);
+  assert.deepEqual(c.withoutHook.map((s) => s.title), ["Datar"]);
+  assert.equal(c.acts[1].scenes, 2);
+  assert.equal(c.opening, "Sendirian.");
+  assert.equal("score" in c, false);
+});
+
+test("tokoh yang dihapus lepas dari adegan", () => {
+  const p = createProject("Uji");
+  const t = addCharacter(p, { name: "Laras" });
+  const s = addScene(p, 8, { characterIds: [t.id] });
+  assert.equal(removeCharacter(p, t.id), true);
+  assert.deepEqual(s.characterIds, []);
+});
+
+test("ekspor dan impor JSON bolak-balik utuh", () => {
+  const p = exampleProject();
+  const [back] = importJSON(exportJSON([p]));
+  assert.deepEqual(back, p);
+});
+
+test("impor berkas rusak ditolak dengan pesan manusia", () => {
+  assert.throws(() => importJSON("bukan json"), /bukan JSON/);
+  assert.throws(() => importJSON('{"halo":1}'), /Tidak ada proyek/);
+  const [p] = importJSON(JSON.stringify({ projects: [{ title: "Lama", beats: { 1: "teks" },
+    scenes: [{ title: "Aneh", beatId: 77, emotion: "meledak" }] }] }));
+  assert.equal(p.beats[1].text, "teks");
+  assert.equal(p.scenes[0].beatId, null);      // ketukan tidak dikenal jadi lepas
+  assert.equal(p.scenes[0].emotion, "datar");
+});
+
+test("Markdown memuat babak, ketukan, adegan, dan adegan lepas", () => {
+  const md = projectToMarkdown(exampleProject());
+  for (const s of ["# Warung Terakhir", "## Babak Satu", "### 4. Katalis",
+                   "Surat dari bank", "## Adegan lepas", "Hujan dan becak Pakde",
+                   "Kait lanjutan"]) {
+    assert.ok(md.includes(s), `Markdown kehilangan: ${s}`);
+  }
+});
+
+test("cerita contoh hidup tapi belum lengkap", () => {
+  const p = exampleProject();
+  const g = progress(p);
+  assert.equal(g.pillars, 5);
+  assert.ok(g.filled < 15);
+  assert.equal(g.loose, 2);
+  assert.equal(p.characters.length, 3);
+});

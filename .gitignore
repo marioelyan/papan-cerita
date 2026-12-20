@@ -1,0 +1,5 @@
+.DS_Store
+node_modules/
+*.log
+# Cadangan pribadi jangan pernah ikut terbit
+papan-cerita-*.json

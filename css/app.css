@@ -447,3 +447,74 @@ textarea.sheet-body:focus { border-bottom: 0; }
   background: var(--steel-bg); color: var(--steel-text); border-color: transparent; }
 .choice-sub { display: block; font-size: 13.5px; color: var(--faint); margin-top: 1px; }
 .export-choice { min-height: 58px; }
+
+/* Cadangan, Tokoh, adegan lepas, Periksa, layar kosong
+   (dikunci user 21 Des 2026 lewat prototipe) */
+.backup-list { margin-top: 28px; }
+.quiet-link { margin-top: 6px; }
+
+header.loose-top { gap: 8px; }
+header.loose-top .tag { flex: none; margin-right: 8px; }
+
+.tag.role { color: var(--muted); background: var(--surface-2); }
+.character-row { align-items: flex-start; padding: 14px 2px; }
+
+/* Baris tokoh: kolom label tetap, isi rata kiri dari titik yang sama,
+   padding rapat supaya mata bisa melompat. */
+.character-meta-row { width: 100%; display: flex; align-items: flex-start;
+  gap: 14px; text-align: left; padding: 9px 2px; min-height: 44px;
+  border-bottom: 1px solid var(--line); font-size: 15.5px; line-height: 1.45; }
+button.character-meta-row:active { opacity: .55; }
+.character-meta-row .meta-name { width: 100px; flex: none; }
+.character-meta-value { flex: 1; min-width: 0; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; }
+.character-meta-row .chev { flex: none; color: var(--faint); }
+
+/* Label bagian kecil redup + tag jumlah (Hadir di adegan, Periksa) */
+.check-head { display: flex; align-items: center; gap: 9px; margin: 28px 2px 7px; }
+.check-head > span:first-child { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.check-pillars { padding: 16px 2px 0; }
+
+/* Baris adegan berumah dan baris beat Periksa: bahasa papan */
+.present-row, .check-beat-row { width: 100%; display: flex; align-items: center;
+  gap: 12px; text-align: left; padding: 10px 2px;
+  border-bottom: 1px solid var(--line); }
+.present-row { min-height: 63px; }
+.check-beat-row { min-height: 50px; }
+button.present-row:active, button.check-beat-row:active { opacity: .55; }
+.present-row .chev, .check-beat-row .chev { flex: none; color: var(--faint); }
+.present-sub { display: flex; align-items: center; font-size: 13px;
+  color: var(--faint); margin-top: 2px; min-height: 20px; }
+.present-sub .tag { padding: 1px 8px; }
+.loose-dot { width: 8px; height: 8px; border-radius: 50%;
+  background: color-mix(in srgb, var(--amber-text) 75%, var(--bg)); }
+
+/* Keseimbangan babak: bar tipis biru baja lembut */
+.bar .fill { background: color-mix(in srgb, var(--steel) 72%, var(--bg)); }
+.bar-row { align-items: center; }
+.bar-tags { display: inline-flex; gap: 6px; flex: none; }
+
+/* Pasangan bertumpuk, label kecil redup seperti field lain */
+.pair { gap: 16px; }
+@media (min-width: 560px) { .pair { grid-template-columns: 1fr; gap: 16px; } }
+.pair .label { font-size: 13.5px; font-weight: 600; letter-spacing: 0;
+  text-transform: none; color: var(--muted); margin-bottom: 2px; }
+
+/* Layar kosong: tengah, grafit lembut, cadangan di dasar */
+#app:has(.empty-screen) { padding-bottom: calc(env(safe-area-inset-bottom) + 18px); }
+.empty-screen { min-height: calc(100dvh - env(safe-area-inset-top) - 18px);
+  display: flex; flex-direction: column; }
+.empty-center { flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  padding: calc(env(safe-area-inset-top) + 24px) 8px 24px; }
+.empty-center h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+.empty-center p { color: var(--muted); font-size: 15.5px; line-height: 1.6;
+  margin-top: 12px; max-width: 320px; }
+.btn.empty-main { margin-top: 30px; min-width: 190px;
+  background: color-mix(in srgb, var(--solid) 82%, var(--bg));
+  color: var(--on-solid); }
+.empty-example { margin-top: 10px; }
+.empty-foot { text-align: center; padding: 10px 0 4px; }
+.empty-foot p { color: var(--faint); font-size: 13px; }
+.empty-foot .text-btn { font-size: 14px; min-height: 40px; }

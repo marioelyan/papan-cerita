@@ -7,7 +7,7 @@
 // belajar, misalnya pertanyaan pemandu di layar ketukan.
 
 import {
-  ACTS, BEATS, EMOTIONS, FORM_CHOICES, GENRE_CHOICES, STATUSES, beatById,
+  ACTS, BEATS, EMOTIONS, FORM_CHOICES, GENRE_CHOICES, ROLE_CHOICES, STATUSES, beatById,
   beatFilled, beatWordCount, checkProject, isPillar, progress,
   projectWordCount, sceneWordCount, scenesOf,
 } from "./model.js";
@@ -52,6 +52,21 @@ const beatNo = (id, extra = "") => isPillar(id)
 // --- Daftar proyek ----------------------------------------------------------
 
 export function projectsView(projects) {
+  // Kosong: judul dan satu kalimat di tengah, cadangan sederhana di dasar.
+  if (!projects.length) return `
+    <div class="empty-screen">
+      <div class="empty-center">
+        <h1>Papan Cerita</h1>
+        <p>Mulai dari gambaran besar, atau satu adegan yang sudah kebayang.</p>
+        <button class="btn empty-main" data-action="new-project">Cerita baru</button>
+        <button class="text-btn muted-btn empty-example" data-action="load-example">Muat cerita contoh</button>
+      </div>
+      <div class="empty-foot">
+        <p>Cerita tersimpan di perangkat ini saja.</p>
+        <button class="text-btn muted-btn" data-action="import">Impor cadangan</button>
+      </div>
+    </div>`;
+
   const rows = projects.map((p) => {
     const g = progress(p);
     return `<button class="row-item story-row" data-action="open-project" data-id="${p.id}">
@@ -67,18 +82,32 @@ export function projectsView(projects) {
   return `
     <div class="page-head">
       <h1>Papan Cerita</h1>
-      ${projects.length ? addBtn("Cerita baru", `data-action="new-project"`) : ""}
+      ${addBtn("Cerita baru", `data-action="new-project"`)}
     </div>
-    ${projects.length ? `<div class="list">${rows}</div>` : `
-      <p class="quiet">Belum ada cerita.</p>
-      <button class="btn solid wide" data-action="new-project">Cerita baru</button>
-      <button class="btn wide" data-action="load-example">Muat cerita contoh</button>`}
-    <div class="footer-actions">
-      <button class="text-btn muted-btn" data-action="export-all">Ekspor cadangan</button>
-      <button class="text-btn muted-btn" data-action="import">Impor</button>
-      ${projects.length ? `<button class="text-btn muted-btn" data-action="load-example">Cerita contoh</button>` : ""}
+    <div class="list">${rows}</div>
+    <div class="meta-list backup-list">
+      <button class="meta-row" data-action="open-sheet" data-id="cadangan">
+        <span class="meta-name">Cadangan</span>
+        <span class="meta-value">Ekspor · Impor</span>
+        <span class="chev">›</span>
+      </button>
     </div>
-    <p class="footnote">Tersimpan di perangkat ini saja. Ekspor cadangan sesekali.</p>`;
+    <button class="text-btn muted-btn quiet-link" data-action="load-example">Cerita contoh</button>
+    <p class="footnote">Tersimpan di perangkat ini saja.</p>
+
+    ${sheet("cadangan", "Cadangan", `
+      <div class="list">
+        <button class="picker-row export-choice" data-action="export-all">
+          <span class="row-main">Ekspor cadangan
+            <span class="choice-sub">Semua cerita, buat disimpan di tempat aman</span></span>
+          <span class="row-end">JSON</span>
+        </button>
+        <button class="picker-row export-choice" data-action="import">
+          <span class="row-main">Impor
+            <span class="choice-sub">Memulihkan dari berkas cadangan</span></span>
+          <span class="row-end">JSON</span>
+        </button>
+      </div>`, "Batal")}`;
 }
 
 // --- Cerita (identitas) -----------------------------------------------------
@@ -279,9 +308,17 @@ export function beatView(p, b) {
 }
 
 export function looseView(p) {
+  const loose = scenesOf(p, null);
   return `
-    ${sceneList(scenesOf(p, null))}
-    <button class="btn solid wide" data-action="add-scene" data-beat="">Adegan lepas baru</button>`;
+    <header class="top loose-top">
+      <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
+      <h1>Adegan lepas</h1>
+      ${tag("loose", `${num(loose.length)} adegan`, loose.length)}
+    </header>
+    ${loose.length ? `<div class="list">${loose.map(sceneCard).join("")}</div>`
+      : `<p class="quiet">Belum ada adegan lepas.</p>`}
+    <button class="fab" data-action="add-scene" data-beat=""
+      aria-label="Adegan lepas baru">+</button>`;
 }
 
 function homePicker(s) {
@@ -351,54 +388,113 @@ export function sceneView(p, s) {
 
 
 // --- Tokoh ------------------------------------------------------------------
+// Pola Cerita, dikunci user 21 Des 2026: gambaran yang dibaca, sisanya
+// baris ringkas berlembar bawah, kehadiran dalam bahasa papan.
+
+const scenesWith = (p, c) => p.scenes
+  .filter((s) => s.characterIds.includes(c.id))
+  .sort((a, b) => (a.beatId ?? 99) - (b.beatId ?? 99) || (a.order ?? 0) - (b.order ?? 0));
+
+// Satu baris adegan berumah, dipakai Hadir di adegan dan Periksa:
+// nomor beat di kiri (lingkaran tiang, polos biasa, titik amber bila
+// lepas), judul satu baris, nama beat redup di bawahnya.
+const presentRow = (s) => `
+  <button class="present-row" data-action="open-scene" data-id="${s.id}">
+    ${s.beatId === null ? `<span class="no loose-dot-wrap"><span class="loose-dot"></span></span>` : beatNo(s.beatId)}
+    <span class="row-main">
+      <span class="row-title">${esc(s.title) || "Adegan tanpa judul"}</span>
+      <span class="present-sub">${s.beatId === null
+        ? tag("loose", "Lepas") : esc(beatById(s.beatId).name)}</span>
+    </span>
+    <span class="chev">›</span>
+  </button>`;
 
 export function charactersView(p) {
   return `
-    ${head("Tokoh", addBtn("Tokoh", `data-action="add-character"`))}
-    ${p.characters.length ? `<div class="list">${p.characters.map((c) => `
-      <button class="row-item" data-action="open-character" data-id="${c.id}">
+    ${p.characters.length ? `<div class="list character-list">${p.characters.map((c) => {
+      const n = scenesWith(p, c).length;
+      const preview = c.want.trim() || c.summary.trim();
+      return `<button class="row-item character-row" data-action="open-character" data-id="${c.id}">
         <span class="row-main">
           <span class="row-title">${esc(c.name) || "Tanpa nama"}</span>
-          ${c.want.trim() ? `<span class="row-sub">${esc(c.want)}</span>`
-            : c.summary.trim() ? `<span class="row-sub">${esc(c.summary)}</span>` : ""}
+          ${preview ? `<span class="scene-preview">${esc(preview)}</span>` : ""}
+          <span class="tags">${c.role.trim() ? `<span class="tag role">${esc(c.role.trim())}</span>` : ""}${tag("scene", `${num(n)} adegan`, n)}</span>
         </span>
-        ${c.role ? `<span class="row-end">${esc(c.role)}</span>` : ""}
-      </button>`).join("")}</div>`
-      : `<p class="quiet">Belum ada tokoh.</p>`}`;
+      </button>`;
+    }).join("")}</div>`
+      : `<p class="quiet">Belum ada tokoh.</p>`}
+    <button class="fab" data-action="add-character" aria-label="Tokoh baru">+</button>`;
 }
 
 export function characterView(p, c) {
   const f = (k) => `data-character-field="${k}"`;
+  const present = scenesWith(p, c);
+  const roleCustom = c.role.trim() && !ROLE_CHOICES.includes(c.role.trim()) ? c.role.trim() : "";
+  const belum = `<span class="meta-empty">Belum diisi</span>`;
+  const row = (name, label, value) => `
+    <button class="character-meta-row" data-action="open-sheet" data-id="${name}">
+      <span class="meta-name">${label}</span>
+      <span class="character-meta-value">${value.trim() ? esc(value.trim()) : belum}</span>
+      <span class="chev">›</span>
+    </button>`;
+  const writeSheet = (name, title, key, value, ph) =>
+    sheet(name, title, area(f(key), value, ph, "sheet-body auto"));
+
   return `
-    <input class="title" type="text" ${f("name")} value="${esc(c.name)}"
-      placeholder="Nama" autocomplete="off">
-    ${field("Peran", text(f("role"), c.role, "Tokoh utama, pendukung, lawan…"))}
-    ${field("Gambaran singkat", area(f("summary"), c.summary))}
-    ${field("Keinginan yang terlihat", area(f("want"), c.want, "Yang dia kejar dan bisa dilihat pembaca."))}
-    ${field("Kebutuhan yang sebenarnya", area(f("need"), c.need, "Yang dia butuhkan, sering tanpa dia sadari."))}
-    ${field("Luka atau kekurangan", area(f("wound"), c.wound))}
-    ${field("Catatan", area(f("note"), c.note))}
-    <button class="text-btn danger" data-action="delete-character">Hapus tokoh ini</button>`;
+    <header class="top identity-top">
+      <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
+    </header>
+    <textarea class="title auto" rows="1" ${f("name")}
+      placeholder="Nama" autocomplete="off">${esc(c.name)}</textarea>
+    <div class="tags head-tags">${tag("scene", `${num(present.length)} adegan`, present.length)}</div>
+    ${area(f("summary"), c.summary, "Gambaran singkat tokoh ini.", "logline-body auto")}
+
+    <div class="meta-list character-meta">
+      ${row("peran", "Peran", c.role)}
+      ${row("keinginan", "Keinginan", c.want)}
+      ${row("kebutuhan", "Kebutuhan", c.need)}
+      ${row("luka", "Luka", c.wound)}
+    </div>
+
+    <label class="quiet-field note-field"><span>Catatan</span>
+      ${area(f("note"), c.note, "Apa pun tentang tokoh ini.", "note-body auto")}</label>
+
+    ${present.length ? `
+    <div class="check-head"><span>Hadir di adegan</span></div>
+    <div class="list">${present.map(presentRow).join("")}</div>` : ""}
+    <button class="text-btn danger" data-action="delete-character">Hapus tokoh ini</button>
+
+    ${sheet("peran", "Peran", `
+      <div class="chips">${[...ROLE_CHOICES, "Lainnya"].map((x) =>
+        `<button data-action="set-role" data-value="${esc(x)}"
+          aria-pressed="${x === "Lainnya" ? Boolean(roleCustom) : c.role.trim() === x}">${esc(x)}</button>`).join("")}</div>
+      <label class="quiet-field"><span>Atau tulis sendiri</span>
+        <input type="text" ${f("role")} data-custom-role value="${esc(roleCustom)}"
+          placeholder="Lawan yang masuk akal, mentor, bayangan…" autocomplete="off"></label>`)}
+    ${writeSheet("keinginan", "Keinginan yang terlihat", "want", c.want,
+      "Yang dia kejar dan bisa dilihat pembaca.")}
+    ${writeSheet("kebutuhan", "Kebutuhan yang sebenarnya", "need", c.need,
+      "Yang dia butuhkan, sering tanpa dia sadari.")}
+    ${writeSheet("luka", "Luka atau kekurangan", "wound", c.wound,
+      "Yang membuatnya terus memilih cara lama.")}`;
 }
 
 // --- Periksa ----------------------------------------------------------------
+// Cermin tanpa skor: label kecil bertag jumlah, baris bahasa papan,
+// bagian yang bersih tidak tampil.
 
 export function checkView(p) {
   const c = checkProject(p);
-  const item = (action, id, main, end = "") => `
-    <button class="row-item slim" data-action="${action}" ${id != null ? `data-id="${id}"` : ""}>
-      <span class="row-main"><span class="row-title plain">${main}</span></span>
-      ${end ? `<span class="row-end">${end}</span>` : ""}
-    </button>`;
-  const sceneItem = (s) => item("open-scene", s.id,
-    esc(s.title) || "Adegan tanpa judul",
-    s.beatId ? `${s.beatId}. ${beatById(s.beatId).name}` : "Lepas");
   const max = Math.max(1, ...c.acts.map((a) => a.scenes));
-
-  // Bagian yang bersih tidak ditampilkan sama sekali.
-  const section = (title, rows) => rows
-    ? `${head(title)}<div class="list">${rows}</div>` : "";
-
+  const beatItem = (b) => `
+    <button class="check-beat-row" data-action="open-beat" data-id="${b.id}">
+      ${beatNo(b.id)}
+      <span class="row-main"><span class="row-title">${esc(b.name)}</span></span>
+      <span class="chev">›</span>
+    </button>`;
+  const section = (title, countTag, rows) => rows ? `
+    <div class="check-head"><span>${title}</span>${countTag}</div>
+    <div class="list">${rows}</div>` : "";
   const pair = (a, av, b, bv) => `
     <div class="pair">
       <div><span class="label">${a}</span>
@@ -406,36 +502,38 @@ export function checkView(p) {
       <div><span class="label">${b}</span>
         <p>${bv ? esc(bv) : `<span class="empty">Belum diisi.</span>`}</p></div>
     </div>`;
+  const emptyBeats = c.emptyBeats.filter((b) => !isPillar(b.id));
 
   return `
     ${c.emptyPillars.length
       ? section("Tiang yang belum berdiri",
-          c.emptyPillars.map((b) => item("open-beat", b.id, `${b.id}. ${b.name}`)).join(""))
-      : `<p class="quiet strong">Lima tiangnya berdiri.</p>`}
+          tag("beat", `${num(c.emptyPillars.length)} ketukan`),
+          c.emptyPillars.map(beatItem).join(""))
+      : `<p class="quiet strong check-pillars">Lima tiangnya berdiri.</p>`}
+    ${section("Ketukan kosong", tag("beat", `${num(emptyBeats.length)} ketukan`),
+      emptyBeats.map(beatItem).join(""))}
+    ${section("Adegan lepas", tag("loose", `${num(c.looseScenes.length)} lepas`),
+      c.looseScenes.map(presentRow).join(""))}
+    ${section("Tanpa perubahan", tag("scene", `${num(c.withoutChange.length)} adegan`),
+      c.withoutChange.map(presentRow).join(""))}
+    ${section("Tanpa kait lanjutan", tag("scene", `${num(c.withoutHook.length)} adegan`),
+      c.withoutHook.map(presentRow).join(""))}
 
-    ${section("Ketukan kosong",
-      c.emptyBeats.filter((b) => !isPillar(b.id))
-        .map((b) => item("open-beat", b.id, `${b.id}. ${b.name}`)).join(""))}
-
-    ${section("Adegan lepas", c.looseScenes.map(sceneItem).join(""))}
-    ${section("Tanpa perubahan", c.withoutChange.map(sceneItem).join(""))}
-    ${section("Tanpa kait lanjutan", c.withoutHook.map(sceneItem).join(""))}
-
-    ${head("Keseimbangan babak")}
+    <div class="check-head"><span>Keseimbangan babak</span></div>
     <div class="bars">${c.acts.map((a) => `
       <div class="bar">
         <div class="bar-row"><span>${a.name}</span>
-          <span class="row-end">${a.scenes} adegan · ${a.filled}/${a.beats}</span></div>
+          <span class="bar-tags">${tag("scene", `${num(a.scenes)} adegan`, a.scenes)}${tag("beat", `${a.filled}/${a.beats} ketukan`, a.filled)}</span></div>
         <div class="track"><div class="fill" style="width:${Math.round(a.scenes / max * 100)}%"></div></div>
       </div>`).join("")}
     </div>
     ${c.actNotes.map((n) => `<p class="footnote">${esc(n.text)}</p>`).join("")}
 
-    ${head("Awal dan akhir")}
+    <div class="check-head"><span>Awal dan akhir</span></div>
     ${pair("Gambar Pembuka", c.opening, "Gambar Penutup", c.closing)}
 
     ${c.mainCharacter ? `
-    ${head(esc(c.mainCharacter.name) || "Tokoh utama")}
+    <div class="check-head"><span>${esc(c.mainCharacter.name) || "Tokoh utama"}</span></div>
     ${pair("Ingin", c.mainCharacter.want.trim(), "Butuh", c.mainCharacter.need.trim())}` : ""}`;
 }
 

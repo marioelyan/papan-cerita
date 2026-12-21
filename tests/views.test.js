@@ -116,3 +116,89 @@ test("layar Cerita kosong: Belum diisi, tanpa tag lepas", () => {
   assert.ok(!h.includes(" lepas<"));
   assert.ok(h.includes("Logline: siapa"));
 });
+
+test("dasar daftar cerita: satu baris Cadangan berlembar, contoh senyap", () => {
+  const h = clean(projectsView([exampleProject()]));
+  assert.ok(h.includes('data-sheet="cadangan"'));
+  assert.ok(h.includes("Ekspor · Impor"));
+  assert.equal(count(h, 'data-action="export-all"'), 1);
+  assert.equal(count(h, 'data-action="import"'), 1);
+  assert.ok(h.includes("Cerita contoh"));
+  assert.ok(h.includes("Tersimpan di perangkat ini saja."));
+  assert.ok(!h.includes("Ekspor cadangan sesekali"));
+  assert.ok(!h.includes("footer-actions"));
+});
+
+test("layar kosong: tengah, grafit, cadangan sederhana di dasar", () => {
+  const h = clean(projectsView([]));
+  assert.ok(h.includes("empty-screen") && h.includes("empty-center"));
+  assert.ok(h.includes("Mulai dari gambaran besar, atau satu adegan yang sudah kebayang."));
+  assert.ok(h.includes('class="btn empty-main"'));
+  assert.ok(h.includes("Muat cerita contoh"));
+  assert.ok(h.includes("Cerita tersimpan di perangkat ini saja."));
+  assert.ok(h.includes("Impor cadangan"));
+  assert.ok(!h.includes("export-all"));       // tanpa ekspor saat kosong
+  assert.ok(!h.includes("btn solid"));
+});
+
+test("Tokoh: daftar bertag dan FAB, detail pola Cerita + hadir", () => {
+  const p = exampleProject();
+  const list = clean(charactersView(p));
+  assert.ok(list.includes('tag role">Tokoh utama'));
+  assert.ok(list.includes('tag scene">6 adegan'));
+  assert.ok(list.includes('tag scene zero">0 adegan'));
+  assert.equal(count(list, 'class="fab"'), 1);
+  assert.ok(clean(charactersView(createProject(""))).includes("Belum ada tokoh."));
+
+  const h = clean(characterView(p, p.characters[0]));
+  assert.equal(count(h, "character-meta-row"), 4);
+  for (const sheet of ["peran", "keinginan", "kebutuhan", "luka"])
+    assert.ok(h.includes(`data-sheet="${sheet}"`), `lembar ${sheet} hilang`);
+  assert.ok(h.includes("Keinginan yang terlihat"));
+  assert.ok(h.includes("Kebutuhan yang sebenarnya"));
+  assert.ok(h.includes("Luka atau kekurangan"));
+  assert.ok(h.includes("Hadir di adegan"));
+  assert.ok(h.includes("pillar-no"));         // lingkaran tiang bahasa papan
+  assert.ok(h.includes("Telepon yang dibiarkan berdering"));
+  assert.ok(!h.includes('class="fab"'));
+  assert.ok(h.includes("Hapus tokoh ini"));
+
+  // Peran lama bebas utuh sebagai Lainnya, tidak dipangkas.
+  const rani = clean(characterView(p, p.characters[2]));
+  assert.ok(rani.includes("Lawan yang masuk akal"));
+  assert.ok(rani.includes('data-value="Lainnya"\n          aria-pressed="true"') ||
+    /Lainnya"[^>]*aria-pressed="true"/.test(rani));
+  assert.ok(rani.includes('data-custom-role value="Lawan yang masuk akal"'));
+});
+
+test("adegan lepas: kepala bertag amber, baris beat, FAB, tanpa panah", () => {
+  const p = exampleProject();
+  const h = clean(looseView(p));
+  assert.ok(h.includes('tag loose">2 adegan'));
+  assert.equal(count(h, "scene-row"), 2);
+  assert.ok(h.includes("tag word") && h.includes("emo-tag"));
+  assert.equal(count(h, 'class="fab"'), 1);
+  assert.ok(!h.includes("scene-up") && !h.includes("btn solid"));
+  assert.ok(clean(looseView(createProject(""))).includes("Belum ada adegan lepas."));
+  // Urutan adegan lepas tetap bisa diganti dari editornya.
+  const editor = clean(sceneView(p, scenesOf(p, null)[0]));
+  assert.ok(editor.includes("scene-up") && editor.includes("scene-down"));
+});
+
+test("Periksa: bahasa papan, tag jumlah, bersih tidak tampil, tanpa skor", () => {
+  const p = exampleProject();
+  const h = clean(checkView(p));
+  assert.ok(h.includes("Lima tiangnya berdiri."));
+  assert.ok(h.includes('tag beat">3 ketukan'));
+  assert.ok(h.includes('tag loose">2 lepas'));
+  assert.ok(h.includes("check-beat-row") && h.includes("present-row"));
+  assert.ok(h.includes("pillar-no"));          // adegan di tiang 11
+  assert.ok(h.includes("Keseimbangan babak") && h.includes("bar-tags"));
+  assert.ok(h.includes("Awal dan akhir") && h.includes("Ingin") && h.includes("Butuh"));
+  assert.ok(!h.includes("Tanpa perubahan"));   // bagian bersih absen
+  assert.ok(!h.includes("%") || !/\d+%/.test(h.replace(/width:\d+%/g, "")));
+  assert.ok(!h.includes('class="fab"'));
+  const empty = clean(checkView(createProject("")));
+  assert.ok(empty.includes("Tiang yang belum berdiri"));
+  assert.ok(empty.includes("Belum diisi."));
+});

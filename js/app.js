@@ -73,7 +73,7 @@ function render() {
     ownHead = true;
     body = beatView(project, beatById(s.beatId));
   } else if (s.kind === "loose") {
-    title = "Adegan lepas"; sub = project.title;
+    ownHead = true; // kepala ringkas + tag amber jumlahnya
     body = looseView(project);
   } else if (s.kind === "scene") {
     const sc = sceneById(project, s.sceneId);
@@ -83,7 +83,7 @@ function render() {
   } else if (s.kind === "character") {
     const c = characterById(project, s.characterId);
     if (!c) { stack.pop(); return render(); }
-    title = "Tokoh"; sub = project.title;
+    ownHead = true; // namanya sendiri yang jadi kepala, pola Cerita
     body = characterView(project, c);
   }
 
@@ -117,7 +117,7 @@ function showSheet(name) {
   if (!el) return;
   el.removeAttribute("hidden");
   el.querySelectorAll("textarea.auto").forEach(grow);
-  if (name === "janji" || name === "perkiraan")
+  if (["janji", "perkiraan", "keinginan", "kebutuhan", "luka"].includes(name))
     el.querySelector("textarea, input")?.focus();
 }
 function renderInPlace(sheetName = "") {
@@ -204,12 +204,14 @@ root.addEventListener("click", async (event) => {
     }
     case "export-all":
       if (!projects.length) return toast("Belum ada cerita untuk diekspor.");
-      return download(`papan-cerita-${stamp()}.json`, exportJSON(projects));
+      download(`papan-cerita-${stamp()}.json`, exportJSON(projects));
+      return renderInPlace();
     case "import": {
       const input = document.createElement("input");
       input.type = "file";
       input.accept = "application/json,.json";
       input.onchange = () => input.files[0] && importFile(input.files[0]);
+      renderInPlace(); // lembar Cadangan tutup dulu, bila ada
       return input.click();
     }
     case "tab": await saveNow().catch(() => {}); return go({ kind: "tab", tab: id }, { replace: true });
@@ -319,6 +321,14 @@ root.addEventListener("click", async (event) => {
       project.form = project.form === value ? "" : value;
       save();
       return renderInPlace("bentuk");
+    }
+    case "set-role": {
+      const c = characterById(project, screen().characterId);
+      if (!c) return;
+      if (value === "Lainnya") return root.querySelector("[data-custom-role]")?.focus();
+      c.role = c.role.trim() === value ? "" : value;
+      save();
+      return renderInPlace("peran");
     }
     case "export-md":
       download(`${slugify(project.title)}.md`,

@@ -61,6 +61,7 @@ export const STATUSES = ["ide", "dirancang", "ditulis", "selesai"];
 export const GENRE_CHOICES = ["Drama", "Komedi", "Misteri", "Romansa", "Horor",
   "Fantasi", "Fiksi ilmiah", "Laga", "Thriller", "Slice of life", "Keluarga", "Sejarah"];
 export const FORM_CHOICES = ["Cerita bersambung", "Novel", "Cerita pendek", "Film"];
+export const ROLE_CHOICES = ["Tokoh utama", "Pendukung", "Lawan"];
 export const EMOTIONS = {
   naik: { label: "naik", mark: "↗" },
   turun: { label: "turun", mark: "↘" },

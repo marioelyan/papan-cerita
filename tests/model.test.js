@@ -153,3 +153,49 @@ test("data lama tanpa catatan waktu tetap terbaca, tanpa tanggal karangan", () =
   const [back] = importJSON(exportJSON([p]));
   assert.deepEqual(back, p);
 });
+
+import { parseLegacyGenre, projectWordCount } from "../js/model.js";
+
+test("migrasi genre lama: tag dikenal diangkat, sisanya nada, tidak ada yang hilang", () => {
+  assert.deepEqual(parseLegacyGenre("Drama hangat, sedikit komedi"),
+    { genres: ["Drama", "Komedi"], tone: "hangat" });
+  assert.deepEqual(parseLegacyGenre("Fiksi ilmiah / Thriller gelap"),
+    { genres: ["Fiksi ilmiah", "Thriller"], tone: "gelap" });
+  // Tidak dikenal: utuh jadi nada, bukan dikarang jadi tag.
+  assert.deepEqual(parseLegacyGenre("Realisme magis kampung"),
+    { genres: [], tone: "Realisme magis kampung" });
+  assert.deepEqual(parseLegacyGenre(""), { genres: [], tone: "" });
+
+  const [lama] = importJSON(JSON.stringify({ projects: [{
+    title: "Lama", genre: "Drama hangat, sedikit komedi", theme: "Pulang.",
+    beats: {}, scenes: [] }] }));
+  assert.deepEqual(lama.genres, ["Drama", "Komedi"]);
+  assert.equal(lama.tone, "hangat");
+  assert.equal(lama.genre, "Drama hangat, sedikit komedi"); // teks lama disimpan
+  const [back] = importJSON(exportJSON([lama]));
+  assert.deepEqual(back, lama);
+
+  // Data baru yang sengaja dikosongkan tidak diurai ulang dari teks lama.
+  lama.genres = []; lama.tone = "";
+  const [kosong] = importJSON(exportJSON([lama]));
+  assert.deepEqual(kosong.genres, []);
+  assert.equal(kosong.tone, "");
+});
+
+test("total kata cerita termasuk adegan lepas, Markdown membawa identitas", () => {
+  const p = exampleProject();
+  assert.deepEqual(p.genres, ["Drama", "Komedi"]);
+  assert.equal(p.tone, "hangat");
+  assert.ok(projectWordCount(p) > 0);
+  const lepas = scenesOf(p, null).length;
+  assert.ok(lepas > 0);
+  const md = projectToMarkdown(p);
+  for (const s of ["**Genre:** Drama, Komedi", "**Nada:** hangat",
+                   "**Tema:** Pulang bukan berarti kalah.",
+                   "**Janji kepada pembaca:**", "**Bentuk:** Cerita bersambung",
+                   "**Perkiraan:** 24 bab"]) {
+    assert.ok(md.includes(s), `Markdown kehilangan: ${s}`);
+  }
+  p.note = "Catatan bebas uji.";
+  assert.ok(projectToMarkdown(p).includes("Catatan bebas uji."));
+});

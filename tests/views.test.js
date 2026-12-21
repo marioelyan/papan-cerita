@@ -83,3 +83,36 @@ test("layar lain tetap hidup", () => {
                    looseView(p), characterView(p, p.characters[0]),
                    projectsView([])]) clean(h);
 });
+
+test("layar Cerita: judul sekali, empat tag, baris ringkas, satu ekspor", () => {
+  const p = exampleProject();
+  const h = clean(identityView(p));
+  assert.equal(count(h, "Warung Terakhir di Ujung Gang"), 1); // tidak dobel
+  assert.ok(h.includes('tag beat">12/15 ketukan'));
+  assert.ok(h.includes('tag scene">7 adegan'));
+  assert.ok(h.includes('tag loose">2 lepas'));
+  assert.ok(/tag word">\d+ kata/.test(h));
+  assert.ok(h.includes("logline-body") && h.includes("theme-body"));
+  assert.ok(h.includes("Pulang bukan berarti kalah."));
+  for (const sheet of ["genre", "janji", "bentuk", "perkiraan", "ekspor"]) {
+    assert.ok(h.includes(`data-sheet="${sheet}"`), `lembar ${sheet} hilang`);
+  }
+  assert.ok(h.includes('tag beat">Drama') && h.includes('tag beat">Komedi'));
+  assert.ok(h.includes("meta-tone") && h.includes("hangat"));
+  assert.ok(h.includes("is-promise"));
+  assert.ok(h.includes("Markdown · JSON"));
+  assert.equal(count(h, 'data-action="export-md"'), 1);
+  assert.equal(count(h, 'data-action="export-project"'), 1);
+  assert.ok(!h.includes("<details"));        // lipatan Detail/Lainnya hilang
+  assert.ok(!h.includes('class="fab"'));
+  assert.ok(h.includes("Hapus cerita ini"));
+  assert.ok(h.includes("Slice of life") && h.includes("data-custom-genre"));
+  assert.ok(h.includes("Cerita bersambung") && h.includes("Lainnya"));
+});
+
+test("layar Cerita kosong: Belum diisi, tanpa tag lepas", () => {
+  const h = clean(identityView(createProject("")));
+  assert.equal(count(h, "Belum diisi"), 4);
+  assert.ok(!h.includes(" lepas<"));
+  assert.ok(h.includes("Logline: siapa"));
+});

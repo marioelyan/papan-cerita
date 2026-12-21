@@ -7,8 +7,9 @@
 // belajar, misalnya pertanyaan pemandu di layar ketukan.
 
 import {
-  ACTS, BEATS, EMOTIONS, STATUSES, beatById, beatFilled, beatWordCount,
-  checkProject, isPillar, progress, sceneWordCount, scenesOf,
+  ACTS, BEATS, EMOTIONS, FORM_CHOICES, GENRE_CHOICES, STATUSES, beatById,
+  beatFilled, beatWordCount, checkProject, isPillar, progress,
+  projectWordCount, sceneWordCount, scenesOf,
 } from "./model.js";
 
 export const esc = (v) => String(v ?? "")
@@ -81,33 +82,110 @@ export function projectsView(projects) {
 }
 
 // --- Cerita (identitas) -----------------------------------------------------
+// Dikunci user 21 Des 2026 lewat prototipe: judul dan logline yang
+// dibaca, tema sebagai kalimat, sisanya baris ringkas berlembar bawah.
+
+const sheet = (name, title, inner, done = "Selesai") => `
+  <div class="picker" data-sheet="${name}" hidden>
+    <div class="picker-backdrop" data-action="close-sheet"></div>
+    <div class="picker-sheet" role="dialog" aria-label="${esc(title)}">
+      <div class="picker-title">${esc(title)}</div>
+      ${inner}
+      <button class="text-btn muted-btn sheet-done" data-action="close-sheet">${done}</button>
+    </div>
+  </div>`;
 
 export function identityView(p) {
   const f = (k) => `data-field="${k}"`;
+  const g = progress(p);
+  const words = projectWordCount(p);
+  const genres = p.genres || [];
+  const custom = genres.filter((x) => !GENRE_CHOICES.includes(x));
+  const formCustom = p.form && !FORM_CHOICES.includes(p.form) ? p.form : "";
+  const belum = `<span class="meta-empty">Belum diisi</span>`;
+  const row = (name, label, value, cls = "") => `
+    <button class="meta-row ${cls}" data-action="open-sheet" data-id="${name}">
+      <span class="meta-name">${label}</span>
+      <span class="meta-value">${value}</span>
+      <span class="chev">›</span>
+    </button>`;
+
+  const genreValue = genres.length || p.tone.trim()
+    ? `${genres.map((x) => tag("beat", esc(x))).join("")}${
+        p.tone.trim() ? `<span class="meta-tone">${esc(p.tone.trim())}</span>` : ""}`
+    : belum;
+
   return `
-    <input class="title" type="text" ${f("title")} value="${esc(p.title)}"
-      placeholder="Judul kerja" autocomplete="off">
-    ${field("Logline", area(f("logline"), p.logline,
-      "Siapa, mau apa, apa yang menghalangi.", "big"))}
-    ${field("Genre dan nada", text(f("genre"), p.genre, "Drama hangat, misteri, komedi…"))}
-    ${field("Tema", text(f("theme"), p.theme, "Cerita ini sebenarnya tentang apa?"))}
-    <details ${p.promise || p.form || p.target || p.note ? "open" : ""}>
-      <summary>Lainnya</summary>
-      ${field("Janji kepada pembaca", area(f("promise"), p.promise,
-        "Kenikmatan apa yang mereka dapat kalau lanjut membaca?"))}
-      ${field("Bentuk", text(f("form"), p.form, "Cerita bersambung, novel, film, cerita pendek"))}
-      ${field("Perkiraan", text(f("target"), p.target, "24 bab, 40 adegan, bebas"))}
-      ${field("Catatan bebas", area(f("note"), p.note, "Apa pun yang belum punya tempat."))}
-    </details>
-    <div class="list actions-list">
-      <button class="row-item slim" data-action="export-md">
-        <span class="row-main"><span class="row-title plain">Ekspor kerangka</span></span>
-        <span class="row-end">Markdown</span></button>
-      <button class="row-item slim" data-action="export-project">
-        <span class="row-main"><span class="row-title plain">Ekspor proyek ini</span></span>
-        <span class="row-end">JSON</span></button>
+    <header class="top identity-top">
+      <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
+    </header>
+    <textarea class="title auto" rows="1" ${f("title")}
+      placeholder="Judul kerja" autocomplete="off">${esc(p.title)}</textarea>
+    <div class="tags head-tags">${tag("beat", `${g.filled}/15 ketukan`, g.filled)}${tag("scene", `${num(g.scenes)} adegan`, g.scenes)}${g.loose ? tag("loose", `${num(g.loose)} lepas`, g.loose) : ""}${tag("word", `${num(words)} kata`, words)}</div>
+    ${area(f("logline"), p.logline,
+      "Logline: siapa, mau apa, apa yang menghalangi.", "logline-body auto")}
+
+    <label class="quiet-field"><span>Tema</span>
+      ${area(f("theme"), p.theme, "Cerita ini sebenarnya tentang apa?", "theme-body auto")}</label>
+
+    <div class="meta-list">
+      ${row("genre", "Genre", genreValue, "is-genre")}
+      ${row("janji", "Janji", p.promise.trim() ? esc(p.promise.trim()) : belum, "is-promise")}
+      ${row("bentuk", "Bentuk", p.form.trim() ? esc(p.form.trim()) : belum)}
+      ${row("perkiraan", "Perkiraan", p.target.trim() ? esc(p.target.trim()) : belum)}
     </div>
-    <button class="text-btn danger" data-action="delete-project">Hapus cerita ini</button>`;
+
+    <label class="quiet-field note-field"><span>Catatan bebas</span>
+      ${area(f("note"), p.note, "Apa pun yang belum punya tempat.", "note-body auto")}</label>
+
+    <div class="meta-list export-list">
+      <button class="meta-row" data-action="open-sheet" data-id="ekspor">
+        <span class="meta-name">Ekspor</span>
+        <span class="meta-value">Markdown · JSON</span>
+        <span class="chev">›</span>
+      </button>
+    </div>
+    <button class="text-btn danger" data-action="delete-project">Hapus cerita ini</button>
+
+    ${sheet("genre", "Genre", `
+      <div class="chips genre-chips">${[...GENRE_CHOICES, ...custom].map((x) =>
+        `<button data-action="toggle-genre" data-value="${esc(x)}"
+          aria-pressed="${genres.includes(x)}">${esc(x)}</button>`).join("")}</div>
+      <div class="sheet-add">
+        <input type="text" data-custom-genre placeholder="Genre sendiri" autocomplete="off">
+        <button class="text-btn" data-action="add-genre">Tambah</button>
+      </div>
+      <label class="quiet-field"><span>Nada</span>
+        ${text(f("tone"), p.tone, "Hangat, gelap, pelan…")}</label>`)}
+
+    ${sheet("janji", "Janji kepada pembaca", `
+      ${area(f("promise"), p.promise,
+        "Kenikmatan apa yang mereka dapat kalau lanjut membaca?", "sheet-body auto")}`)}
+
+    ${sheet("bentuk", "Bentuk", `
+      <div class="chips">${[...FORM_CHOICES, "Lainnya"].map((x) =>
+        `<button data-action="set-form" data-value="${esc(x)}"
+          aria-pressed="${x === "Lainnya" ? Boolean(formCustom) : p.form === x}">${esc(x)}</button>`).join("")}</div>
+      <label class="quiet-field"><span>Atau tulis sendiri</span>
+        <input type="text" ${f("form")} data-custom-form value="${esc(formCustom)}"
+          placeholder="Novela, skenario, cerita bergambar…" autocomplete="off"></label>`)}
+
+    ${sheet("perkiraan", "Perkiraan", `
+      ${text(f("target"), p.target, "24 bab, 40 adegan, bebas")}`)}
+
+    ${sheet("ekspor", "Ekspor sebagai", `
+      <div class="list">
+        <button class="picker-row export-choice" data-action="export-md">
+          <span class="row-main">Kerangka
+            <span class="choice-sub">Buat dibaca atau ditulis lanjut</span></span>
+          <span class="row-end">Markdown</span>
+        </button>
+        <button class="picker-row export-choice" data-action="export-project">
+          <span class="row-main">Proyek ini
+            <span class="choice-sub">Buat cadangan yang bisa diimpor kembali</span></span>
+          <span class="row-end">JSON</span>
+        </button>
+      </div>`, "Batal")}`;
 }
 
 // --- Papan ------------------------------------------------------------------

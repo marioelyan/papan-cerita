@@ -66,6 +66,7 @@ function render() {
   let ownHead = false; // detail beat dan form adegan punya kepala sendiri
 
   if (s.kind === "tab") {
+    ownHead = tab === "cerita"; // judul ceritanya sendiri yang jadi kepala
     body = { cerita: identityView, papan: boardView, tokoh: charactersView,
              periksa: checkView }[tab](project);
   } else if (s.kind === "beat") {
@@ -108,6 +109,23 @@ function growAll() {
   });
 }
 root.addEventListener("toggle", growAll, true);
+
+// Lembar bawah layar Cerita. Menutupnya menggambar ulang baris ringkasnya,
+ // tanpa membuang posisi gulir.
+function showSheet(name) {
+  const el = root.querySelector(`[data-sheet="${name}"]`);
+  if (!el) return;
+  el.removeAttribute("hidden");
+  el.querySelectorAll("textarea.auto").forEach(grow);
+  if (name === "janji" || name === "perkiraan")
+    el.querySelector("textarea, input")?.focus();
+}
+function renderInPlace(sheetName = "") {
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+  if (sheetName) showSheet(sheetName);
+}
 
 const focusTitle = () => requestAnimationFrame(() =>
   root.querySelector("input.title, textarea.title")?.focus());
@@ -279,11 +297,36 @@ root.addEventListener("click", async (event) => {
       stack = [{ kind: "projects" }];
       return render();
     }
+    case "open-sheet": return showSheet(id);
+    case "close-sheet": return renderInPlace();
+    case "toggle-genre": {
+      project.genres = project.genres.includes(value)
+        ? project.genres.filter((x) => x !== value) : [...project.genres, value];
+      save();
+      el.setAttribute("aria-pressed", String(project.genres.includes(value)));
+      return;
+    }
+    case "add-genre": {
+      const input = root.querySelector("[data-custom-genre]");
+      const name = input?.value.trim();
+      if (!name) return input?.focus();
+      if (!project.genres.includes(name)) project.genres = [...project.genres, name];
+      save();
+      return renderInPlace("genre");
+    }
+    case "set-form": {
+      if (value === "Lainnya") return root.querySelector("[data-custom-form]")?.focus();
+      project.form = project.form === value ? "" : value;
+      save();
+      return renderInPlace("bentuk");
+    }
     case "export-md":
-      return download(`${slugify(project.title)}.md`,
+      download(`${slugify(project.title)}.md`,
         projectToMarkdown(project), "text/markdown");
+      return renderInPlace();
     case "export-project":
-      return download(`${slugify(project.title)}-${stamp()}.json`, exportJSON([project]));
+      download(`${slugify(project.title)}-${stamp()}.json`, exportJSON([project]));
+      return renderInPlace();
   }
 });
 
@@ -318,12 +361,18 @@ function onField(event) {
   save();
 }
 root.addEventListener("input", onField);
+root.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches?.("[data-custom-genre]")) {
+    e.preventDefault();
+    root.querySelector('[data-action="add-genre"]')?.click();
+  }
+});
 root.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") onField(e); });
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   root.querySelector(".info-bubble")?.setAttribute("hidden", "");
   root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
-  root.querySelector(".picker")?.setAttribute("hidden", "");
+  root.querySelectorAll(".picker").forEach((el) => el.setAttribute("hidden", ""));
 });
 
 // Jangan sampai isian terakhir hilang saat aplikasi ditutup.

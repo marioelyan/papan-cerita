@@ -55,6 +55,12 @@ export const beatById = (id) => BEATS.find((b) => b.id === Number(id)) || null;
 export const isPillar = (id) => PILLARS.includes(Number(id));
 
 export const STATUSES = ["ide", "dirancang", "ditulis", "selesai"];
+
+// Tag genre pilihan dan bentuk cerita (layar Cerita). Keduanya boleh
+// ditambah tulisan sendiri; daftar ini cuma jalan pintasnya.
+export const GENRE_CHOICES = ["Drama", "Komedi", "Misteri", "Romansa", "Horor",
+  "Fantasi", "Fiksi ilmiah", "Laga", "Thriller", "Slice of life", "Keluarga", "Sejarah"];
+export const FORM_CHOICES = ["Cerita bersambung", "Novel", "Cerita pendek", "Film"];
 export const EMOTIONS = {
   naik: { label: "naik", mark: "↗" },
   turun: { label: "turun", mark: "↘" },
@@ -76,7 +82,9 @@ export function createProject(title = "", opts = {}) {
     schema: SCHEMA_VERSION,
     title: str(title).trim(),
     logline: "",
-    genre: "",
+    genre: "",        // teks lama, disimpan apa adanya; yang hidup genres+tone
+    genres: [],       // tag genre terpilih
+    tone: "",         // nada, misalnya "hangat"
     theme: "",
     promise: "",      // janji kepada pembaca
     form: "",         // cerita bersambung / novel / film / cerita pendek
@@ -117,6 +125,9 @@ export const sceneWordCount = (s) =>
   SCENE_WORD_FIELDS.reduce((n, k) => n + countWords(s?.[k]), 0);
 export const beatWordCount = (project, beatId) =>
   scenesOf(project, beatId).reduce((n, s) => n + sceneWordCount(s), 0);
+// Total cerita: semua adegan, termasuk yang masih lepas.
+export const projectWordCount = (project) =>
+  project.scenes.reduce((n, s) => n + sceneWordCount(s), 0);
 
 // --- Adegan -----------------------------------------------------------------
 
@@ -275,6 +286,32 @@ export function checkProject(project) {
 
 // --- Cadangan JSON dan Markdown ---------------------------------------------
 
+const cleanGenres = (list) => [...new Set(
+  (Array.isArray(list) ? list : []).map((g) => str(g).trim()).filter(Boolean))];
+
+// Genre lama berupa satu teks bebas ("Drama hangat, sedikit komedi").
+// Nama genre yang dikenal diangkat jadi tag, sisa katanya jadi nada.
+// Kalau tidak ada yang dikenal, teksnya utuh jadi nada — tidak ada yang
+// hilang dan tidak ada yang dikarang.
+export function parseLegacyGenre(text) {
+  const raw = str(text).trim();
+  if (!raw) return { genres: [], tone: "" };
+  const genres = [];
+  let rest = raw;
+  // Nama terpanjang dulu, supaya "Fiksi ilmiah" tidak kepotong.
+  for (const name of [...GENRE_CHOICES].sort((a, b) => b.length - a.length)) {
+    const re = new RegExp(`\\b${name.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")}\\b`, "i");
+    if (re.test(rest)) { genres.push(name); rest = rest.replace(new RegExp(re.source, "gi"), " "); }
+  }
+  if (!genres.length) return { genres: [], tone: raw };
+  genres.sort((a, b) => raw.toLowerCase().indexOf(a.toLowerCase()) -
+                         raw.toLowerCase().indexOf(b.toLowerCase()));
+  const tone = rest
+    .replace(/\b(dan|dengan|sedikit|agak|plus)\b/gi, " ")
+    .replace(/[,;/+&]+/g, " ").replace(/\s+/g, " ").trim();
+  return { genres, tone };
+}
+
 // Merapikan proyek dari berkas impor atau skema lama. Apa pun yang tidak
 // dikenal dibuang dengan aman, yang kurang diisi kosong.
 export function normalizeProject(raw) {
@@ -285,6 +322,15 @@ export function normalizeProject(raw) {
   });
   for (const k of ["logline", "genre", "theme", "promise", "form", "target", "note"]) {
     p[k] = str(raw[k]);
+  }
+  // Aditif: data baru membawa genres[]+tone; data lama diurai dari teksnya.
+  if (Array.isArray(raw.genres)) {
+    p.genres = cleanGenres(raw.genres);
+    p.tone = str(raw.tone);
+  } else {
+    const parsed = parseLegacyGenre(raw.genre);
+    p.genres = parsed.genres;
+    p.tone = str(raw.tone).trim() ? str(raw.tone) : parsed.tone;
   }
   if (typeof raw.updatedAt === "string") p.updatedAt = raw.updatedAt;
   for (const b of BEATS) {
@@ -342,7 +388,10 @@ export function projectToMarkdown(project) {
   const line = (label, v) => { if (str(v).trim()) L.push(`- **${label}:** ${str(v).trim()}`); };
   L.push(`# ${project.title || "Tanpa judul"}`, "");
   if (project.logline.trim()) L.push(`> ${project.logline.trim()}`, "");
-  line("Genre dan nada", project.genre);
+  line("Genre", (project.genres || []).join(", "));
+  line("Nada", project.tone);
+  if (!(project.genres || []).length && !str(project.tone).trim())
+    line("Genre dan nada", project.genre);
   line("Tema", project.theme);
   line("Janji kepada pembaca", project.promise);
   line("Bentuk", project.form);

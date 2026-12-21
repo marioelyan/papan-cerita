@@ -6,7 +6,8 @@ import { createProject, addScene, addCharacter } from "./model.js";
 export function exampleProject() {
   const p = createProject("Warung Terakhir di Ujung Gang");
   p.logline = "Laras pulang untuk menjual warung peninggalan ibunya, lalu mendapati seluruh gang diam-diam bergantung pada tempat yang ingin ia tinggalkan itu.";
-  p.genre = "Drama hangat, sedikit komedi";
+  p.genres = ["Drama", "Komedi"];
+  p.tone = "hangat";
   p.theme = "Pulang bukan berarti kalah.";
   p.promise = "Makanan, tetangga yang ribut, dan satu rahasia kecil di tiap bab.";
   p.form = "Cerita bersambung";

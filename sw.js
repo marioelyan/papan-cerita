@@ -1,6 +1,6 @@
 // sw.js — offline sungguhan. Naikkan versi cache ini setiap kali
 // berkas aplikasi berubah, supaya perangkat mengambil yang baru.
-const CACHE = "papan-cerita-v7";
+const CACHE = "papan-cerita-v8";
 
 const ASSETS = [
   ".",
@@ -9,6 +9,7 @@ const ASSETS = [
   "js/app.js",
   "js/model.js",
   "js/db.js",
+  "js/sync.js",
   "js/views.js",
   "js/example.js",
   "manifest.webmanifest",
@@ -31,10 +32,12 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim()));
 });
 
-// Cache dulu, jaringan belakangan: aplikasi ini tidak punya data di server,
-// jadi yang tersimpan selalu cukup. Versi baru datang lewat CACHE di atas.
+// Cache dulu, jaringan belakangan, untuk kulit aplikasinya saja.
+// Sinkronisasi ke api.github.com tidak pernah disentuh cache: data
+// cerita dan token tidak boleh mampir ke sini.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((hit) =>
       hit || fetch(event.request).catch(() => caches.match("index.html"))));

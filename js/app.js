@@ -9,8 +9,12 @@ import {
 } from "./model.js";
 import {
   beatView, boardView, bottomNav, characterView, charactersView, checkView,
-  esc, identityView, looseView, num, projectsView, sceneView,
+  esc, identityView, looseView, num, projectsView, sceneView, settingsView,
 } from "./views.js";
+import {
+  freshSyncState, githubClient, markDirty, normalizeSyncState, parseRepo,
+  queueDelete, runSync, syncDot, SyncError,
+} from "./sync.js";
 import { exampleProject } from "./example.js";
 
 const root = document.getElementById("app");
@@ -22,19 +26,83 @@ let stack = [{ kind: "projects" }];
 const screen = () => stack[stack.length - 1];
 
 let saveTimer = null;
+
+// Sinkronisasi: keadaan dan token di meta perangkat ini saja. Token
+// tidak pernah diekspor, ditampilkan lagi, atau dilog.
+let syncState = freshSyncState();
+let syncToken = "";
+let syncing = false;
+let syncTimer = null;
+const persistSync = () => db.setMeta("sync", syncState).catch(() => {});
+
+function paintDot() {
+  const el = root.querySelector("[data-sync-dot]");
+  if (!el) return;
+  const dot = syncDot(syncState, syncing);
+  el.className = `sync-dot ${dot}`;
+  el.hidden = !dot;
+}
+
+function scheduleSync(delay = 4000) {
+  if (!syncState.connected) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => doSync(), delay);
+}
+
+function changed(id) {
+  markDirty(syncState, id);
+  persistSync();
+  paintDot();
+  scheduleSync();
+}
+
+async function doSync() {
+  if (!syncState.connected || !syncToken || syncing) return;
+  syncing = true;
+  paintDot();
+  await saveNow().catch(() => {});
+  const result = await runSync({
+    state: syncState,
+    store: { list: async () => (await db.listProjects()).map(normalizeProject),
+             save: (p) => db.saveProject(p), remove: (id) => db.deleteProject(id) },
+    client: githubClient({ repo: syncState.repo, token: syncToken }),
+  });
+  syncing = false;
+  await persistSync();
+  await refresh();
+  if (project) {
+    if (syncState.dirty[project.id]) await db.saveProject(project).catch(() => {});
+    else project = projects.find((p) => p.id === project.id) || null;
+    if (!project) stack = [{ kind: "projects" }];
+  }
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
+  if (screen().kind === "settings" || (result?.changed && !typing)) renderInPlace();
+  else paintDot();
+  if (result?.conflicts?.length) toast("Ada dua versi. Keduanya disimpan, lihat Pengaturan.");
+}
+
+let pendingSave = false;
 function save() {
   if (!project) return;
   touch(project);
+  changed(project.id);
+  pendingSave = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
+    pendingSave = false;
     db.saveProject(project).catch(() => toast("Gagal menyimpan. Ekspor cadangan dulu ya."));
   }, 250);
 }
-async function saveNow() {
-  if (!project) return;
+// Mengosongkan yang tertunda saja. Berpindah layar atau menyinkron
+// bukan perubahan, jadi tidak boleh mengotori antrean; yang memang
+// mengubah data di luar save() memanggil saveNow(true).
+async function saveNow(force = false) {
+  if (!project || (!pendingSave && !force)) return;
   clearTimeout(saveTimer);
-  touch(project);
+  pendingSave = false;
+  if (force) { touch(project); changed(project.id); }
   await db.saveProject(project);
+  await persistSync();
 }
 
 function toast(text) {
@@ -55,8 +123,14 @@ function go(next, { replace = false } = {}) {
 
 function render() {
   const s = screen();
+  if (s.kind === "settings") {
+    root.innerHTML = settingsView(syncState, { hasToken: Boolean(syncToken), syncing }) +
+      bottomNav("pengaturan", { inProject: Boolean(project), dot: syncDot(syncState, syncing) });
+    return;
+  }
   if (s.kind === "projects" || !project) {
-    root.innerHTML = projectsView(projects);
+    root.innerHTML = projectsView(projects) +
+      bottomNav("daftar", { inProject: false, dot: syncDot(syncState, syncing) });
     return;
   }
   const tab = s.tab || "papan";
@@ -93,7 +167,7 @@ function render() {
       <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>
     </header>`}
     ${body}
-    ${bottomNav(tab)}`;
+    ${bottomNav(tab, { dot: syncDot(syncState, syncing) })}`;
   growAll();
 }
 
@@ -117,7 +191,7 @@ function showSheet(name) {
   if (!el) return;
   el.removeAttribute("hidden");
   el.querySelectorAll("textarea.auto").forEach(grow);
-  if (["janji", "perkiraan", "keinginan", "kebutuhan", "luka"].includes(name))
+  if (["janji", "perkiraan", "keinginan", "kebutuhan", "luka", "repo", "token"].includes(name))
     el.querySelector("textarea, input")?.focus();
 }
 function renderInPlace(sheetName = "") {
@@ -163,6 +237,8 @@ async function importFile(file) {
       (clash ? `\n\n${clash} di antaranya sudah ada di sini dan akan ditimpa versi berkas.` : ""));
     if (!ok) return;
     await db.saveMany(incoming);
+    incoming.forEach((p) => markDirty(syncState, p.id));
+    await persistSync(); scheduleSync(500);
     await refresh();
     stack = [{ kind: "projects" }];
     project = null;
@@ -192,6 +268,7 @@ root.addEventListener("click", async (event) => {
       project = createProject("");
       projects.unshift(project);
       await db.saveProject(project);
+      changed(project.id);
       stack = [{ kind: "projects" }, { kind: "tab", tab: "cerita" }];
       render(); focusTitle();
       return;
@@ -200,6 +277,7 @@ root.addEventListener("click", async (event) => {
       const p = exampleProject();
       projects.unshift(p);
       await db.saveProject(p);
+      changed(p.id);
       return openProject(p.id, "papan");
     }
     case "export-all":
@@ -214,7 +292,66 @@ root.addEventListener("click", async (event) => {
       renderInPlace(); // lembar Cadangan tutup dulu, bila ada
       return input.click();
     }
-    case "tab": await saveNow().catch(() => {}); return go({ kind: "tab", tab: id }, { replace: true });
+    case "settings":
+      if (screen().kind === "settings") return;
+      await saveNow().catch(() => {});
+      return go({ kind: "settings", tab });
+    case "sync-save-repo": {
+      const repo = parseRepo(root.querySelector("[data-sync-repo]")?.value);
+      if (!repo) return toast("Nama reponya pemilik/nama-repo ya.");
+      if (repo !== syncState.repo) {
+        syncState = { ...freshSyncState(repo) };
+        projects.forEach((p) => markDirty(syncState, p.id));
+      }
+      await persistSync();
+      return renderInPlace();
+    }
+    case "sync-save-token": {
+      const value = root.querySelector("[data-sync-token]")?.value.trim();
+      if (!value) return toast("Tokennya masih kosong.");
+      syncToken = value;
+      await db.setMeta("sync-token", syncToken);
+      syncState.error = null;
+      await persistSync();
+      return renderInPlace();
+    }
+    case "sync-connect": {
+      if (!syncToken) return showSheet("token");
+      syncing = true; renderInPlace();
+      try {
+        await githubClient({ repo: syncState.repo, token: syncToken }).verify();
+        syncState.connected = true;
+        syncState.error = null;
+      } catch (e) {
+        syncing = false;
+        if (e instanceof SyncError && e.needsUser)
+          syncState.error = { kind: e.kind, message: e.message };
+        else syncState.notice = e.message || "Belum bisa menyambung. Coba lagi nanti.";
+        await persistSync();
+        return renderInPlace();
+      }
+      syncing = false;
+      await persistSync();
+      await doSync();
+      return renderInPlace();
+    }
+    case "sync-now": await doSync(); return renderInPlace();
+    case "sync-disconnect": {
+      if (!confirm("Putuskan sinkronisasi? Token dihapus dari perangkat ini, ceritamu tetap di sini dan di repo.")) return;
+      syncToken = "";
+      await db.setMeta("sync-token", null);
+      syncState.connected = false;
+      syncState.error = null;
+      await persistSync();
+      return renderInPlace();
+    }
+    case "tab":
+      await saveNow().catch(() => {});
+      if (id === "daftar") {
+        await refresh(); project = null; stack = [{ kind: "projects" }];
+        render(); return window.scrollTo(0, 0);
+      }
+      return go({ kind: "tab", tab: id }, { replace: true });
     case "back": {
       await saveNow().catch(() => {});
       stack.pop();
@@ -282,18 +419,20 @@ root.addEventListener("click", async (event) => {
     case "delete-scene": {
       const s = sceneById(project, screen().sceneId);
       if (!confirm(`Hapus adegan "${s?.title || "tanpa judul"}"? Ini tidak bisa dibatalkan.`)) return;
-      removeScene(project, s.id); await saveNow();
+      removeScene(project, s.id); await saveNow(true);
       stack.pop(); return render();
     }
     case "delete-character": {
       const c = characterById(project, screen().characterId);
       if (!confirm(`Hapus tokoh "${c?.name || "tanpa nama"}"?`)) return;
-      removeCharacter(project, c.id); await saveNow();
+      removeCharacter(project, c.id); await saveNow(true);
       stack.pop(); return render();
     }
     case "delete-project": {
       if (!confirm(`Hapus "${project.title || "cerita ini"}" beserta semua ketukan dan adegannya?\n\nIni tidak bisa dibatalkan. Ekspor dulu kalau ragu.`)) return;
+      queueDelete(syncState, project.id);
       await db.deleteProject(project.id);
+      await persistSync(); scheduleSync(500);
       project = null;
       await refresh();
       stack = [{ kind: "projects" }];
@@ -389,11 +528,20 @@ addEventListener("keydown", (e) => {
 addEventListener("pagehide", () => { if (project) db.saveProject(project); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && project) db.saveProject(project);
+  if (document.visibilityState === "visible") scheduleSync(500);
 });
+addEventListener("online", () => scheduleSync(500));
 
 (async () => {
   try {
     await refresh();
+    syncState = normalizeSyncState(await db.getMeta("sync"));
+    syncToken = (await db.getMeta("sync-token")) || "";
+    // Perubahan yang lolos dari antrean (mis. aplikasi ditutup paksa)
+    // ketahuan dari cap waktunya.
+    for (const p of projects)
+      if (syncState.known[p.id] && syncState.known[p.id].updatedAt !== p.updatedAt)
+        markDirty(syncState, p.id);
   } catch {
     root.innerHTML = `<div class="page-head"><h1>Papan Cerita</h1></div>
       <p class="quiet">Penyimpanan lokalnya tidak bisa dibuka di browser ini.
@@ -401,6 +549,7 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   render();
+  doSync();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }

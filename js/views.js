@@ -544,11 +544,104 @@ export const TABS = [
   { id: "periksa", label: "Periksa", glyph: "✓" },
 ];
 
-export const bottomNav = (active) => `
-  <nav class="bottom"><div class="inner">${TABS.map((t) => `
+export const APP_VERSION = "8";
+
+// Navigasi bawah selalu ada. Di dalam cerita empat tab cerita plus
+// Pengaturan; di tingkat atas Daftar plus Pengaturan. Titik sinkron
+// tinggal di pojok gerigi dan diam waktu aman.
+export function bottomNav(active, { inProject = true, dot = "" } = {}) {
+  const items = inProject ? TABS : [{ id: "daftar", label: "Daftar", glyph: "☰" }];
+  const dotLabel = { pending: "ada perubahan belum terkirim",
+    syncing: "sedang menyinkronkan", failed: "sinkron gagal, perlu kamu" }[dot];
+  return `
+  <nav class="bottom"><div class="inner">${items.map((t) => `
     <button data-action="tab" data-id="${t.id}" ${t.id === active ? 'aria-current="page"' : ""}>
       <span class="glyph">${t.glyph}</span>${t.label}
     </button>`).join("")}
+    <button data-action="settings" ${active === "pengaturan" ? 'aria-current="page"' : ""}
+      aria-label="Pengaturan${dotLabel ? `, ${dotLabel}` : ""}">
+      <span class="glyph gear">⚙︎<span class="sync-dot ${dot}" data-sync-dot ${dot ? "" : "hidden"}></span></span>Pengaturan
+    </button>
   </div></nav>`;
+}
+
+// --- Pengaturan -------------------------------------------------------------
+// Global, sedikit, dan jujur: sinkronisasi, cadangan, tentang.
+// Token tidak pernah ditampilkan lagi, hanya Terisi atau Belum diisi.
+
+const whenTime = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d) ? "" : d.toLocaleString("id-ID", { day: "numeric",
+    month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, ":");
+};
+
+export function settingsView(sync, { hasToken = false, syncing = false } = {}) {
+  const pending = Object.keys(sync.dirty || {}).length +
+    Object.keys(sync.deletes || {}).length;
+  const status = !sync.connected ? "Belum tersambung"
+    : sync.error ? "Gagal sinkron"
+    : syncing ? "Menyinkronkan…"
+    : pending ? "Ada yang belum terkirim"
+    : "Tersambung";
+  const row = (name, value, attrs = "") => attrs
+    ? `<button class="meta-row settings-row" ${attrs}>
+        <span class="meta-name">${name}</span>
+        <span class="meta-value">${value}</span><span class="chev">›</span></button>`
+    : `<div class="meta-row settings-row">
+        <span class="meta-name">${name}</span>
+        <span class="meta-value">${value}</span></div>`;
+
+  return `
+    <header class="top identity-top">
+      <button class="icon-btn" data-action="back" aria-label="Kembali">‹</button>
+    </header>
+    <div class="page-head settings-head"><h1>Pengaturan</h1></div>
+
+    <div class="check-head"><span>Sinkronisasi</span></div>
+    <div class="meta-list settings-list">
+      ${row("Status", esc(status))}
+      ${row("Repo", esc(sync.repo), `data-action="open-sheet" data-id="repo"`)}
+      ${row("Token", hasToken ? "Terisi" : `<span class="meta-empty">Belum diisi</span>`,
+        `data-action="open-sheet" data-id="token"`)}
+      ${sync.connected && sync.lastSyncAt
+        ? row("Terakhir sinkron", esc(whenTime(sync.lastSyncAt))) : ""}
+    </div>
+    ${sync.error ? `<p class="settings-note is-error">${esc(sync.error.message)}</p>` : ""}
+    ${sync.notice ? `<p class="settings-note">${esc(sync.notice)}</p>` : ""}
+    ${sync.connected ? `
+      <div class="settings-actions">
+        <button class="text-btn" data-action="sync-now" ${syncing ? "disabled" : ""}>Sinkronkan sekarang</button>
+        <button class="text-btn muted-btn" data-action="sync-disconnect">Putuskan</button>
+      </div>`
+      : `<button class="btn empty-main settings-connect" data-action="sync-connect">Sambungkan</button>`}
+
+    <div class="check-head"><span>Cadangan</span></div>
+    <div class="meta-list settings-list">
+      ${row("Ekspor semua cerita", "JSON", `data-action="export-all"`)}
+      ${row("Impor", "JSON", `data-action="import"`)}
+    </div>
+
+    <div class="check-head"><span>Tentang</span></div>
+    <div class="meta-list settings-list">
+      ${row("Versi", APP_VERSION)}
+      ${row("Data", "Perangkat ini + repo privat")}
+      ${row("Repo aplikasi", "marioelyan/papan-cerita")}
+    </div>
+
+    ${sheet("repo", "Repo data", `
+      <label class="quiet-field"><span>Pemilik/nama repo privat</span>
+        <input type="text" data-sync-repo value="${esc(sync.repo)}"
+          autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button class="text-btn" data-action="sync-save-repo">Pakai repo ini</button>`, "Batal")}
+
+    ${sheet("token", "Token GitHub", `
+      <p class="settings-note">Buat token fine-grained di GitHub, khusus repo
+        data ini saja, izin Contents: Read and write. Tokennya tinggal di
+        perangkat ini, tidak diekspor dan tidak ditampilkan lagi.</p>
+      <label class="quiet-field"><span>Token</span>
+        <input type="password" data-sync-token placeholder="github_pat_…"
+          autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button class="text-btn" data-action="sync-save-token">Pakai token ini</button>`, "Batal")}`;
+}
 
 export { beatFilled };

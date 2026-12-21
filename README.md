@@ -22,10 +22,22 @@ Terbit di GitHub Pages: **https://marioelyan.github.io/papan-cerita/**
 Di iPhone: buka alamat itu di Safari, lalu Bagikan → **Tambahkan ke Layar
 Utama**. Sesudah itu aplikasi jalan offline sepenuhnya.
 
-> **Cadangan itu penting.** Data hidup di IndexedDB perangkat ini saja.
-> Menghapus ikon dari Layar Utama bisa ikut menghapus datanya. Pakai
-> **Ekspor cadangan** di layar awal sesekali, dan simpan berkas JSON-nya di
-> tempat aman. Mengembalikannya cukup lewat **Impor**.
+> **Cadangan itu penting.** Data utama hidup di IndexedDB perangkat ini.
+> Menghapus ikon dari Layar Utama bisa ikut menghapus datanya. Nyalakan
+> sinkronisasi di bawah, atau pakai **Ekspor cadangan** sesekali.
+
+## Sinkronisasi (pilihan)
+
+Di **Pengaturan**, aplikasi bisa menyinkron ke repo GitHub privatmu sendiri
+(bawaan `marioelyan/papan-cerita-data`), satu berkas JSON per cerita di
+`stories/`. Offline tetap penuh bekerja: perubahan masuk antrean awet dan
+terkirim saat online lagi. Bila dua perangkat mengubah cerita yang sama,
+keduanya disimpan — versi GitHub masuk sebagai cerita berpenanda konflik,
+tidak ada yang ditimpa diam-diam.
+
+Tokennya token fine-grained GitHub khusus repo data itu saja, izin
+**Contents: Read and write**, dimasukkan di dalam aplikasi. Token tinggal
+di perangkat, tidak diekspor dan tidak masuk repo.
 
 ## Jalan lokal
 

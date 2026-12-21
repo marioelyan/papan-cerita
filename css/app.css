@@ -518,3 +518,33 @@ button.present-row:active, button.check-beat-row:active { opacity: .55; }
 .empty-foot { text-align: center; padding: 10px 0 4px; }
 .empty-foot p { color: var(--faint); font-size: 13px; }
 .empty-foot .text-btn { font-size: 14px; min-height: 40px; }
+
+/* Pengaturan dan titik sinkron: diam waktu aman */
+.gear { position: relative; }
+.sync-dot { position: absolute; top: -2px; right: -7px; width: 10px; height: 10px;
+  border-radius: 50%; background: #d9a441;
+  box-shadow: 0 0 0 2px var(--bg); }
+.sync-dot.failed { background: var(--down); }
+.sync-dot.syncing { animation: sync-pulse 1.1s ease-in-out infinite; }
+@keyframes sync-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .sync-dot.syncing { animation: none; } }
+nav.bottom button { min-width: 0; }
+
+.settings-head { padding-top: 4px; }
+.settings-list { margin-top: 0; }
+.settings-row .meta-value { max-width: 68%; }
+.settings-note { color: var(--muted); font-size: 14px; line-height: 1.55;
+  margin: 14px 2px 0; }
+.settings-note.is-error { color: var(--down); }
+.settings-actions { display: flex; gap: 26px; margin-top: 8px; }
+.settings-actions button:disabled { opacity: .4; }
+.btn.settings-connect { margin-top: 20px; }
+input[type="password"] { width: 100%; font: inherit; font-size: 16px;
+  color: var(--text); background: none; border: 0;
+  border-bottom: 1px solid var(--line); border-radius: 0;
+  padding: 8px 0 10px; appearance: none; }
+input[type="password"]:focus { outline: none; border-bottom-color: var(--muted); }
+
+/* Navigasi bawah sekarang selalu ada, termasuk layar kosong */
+#app:has(.empty-screen) { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px); }
+.empty-screen { min-height: calc(100dvh - var(--nav-h) - env(safe-area-inset-bottom) - 10px); }

@@ -205,10 +205,10 @@ test("Periksa: bahasa papan, tag jumlah, bersih tidak tampil, tanpa skor", () =>
 
 import {
   cadanganSheet, desktopBoardView, desktopHead, desktopHomeView,
-  desktopSidebar, desktopTabs,
+  desktopSidebar, desktopStageView, desktopTabs,
 } from "../js/views.js";
 
-test("desktop: rel kiri, tab, kepala, papan tiga kolom + jalur lepas", () => {
+test("desktop: rel kiri, tab, kepala, bidang adegan kiri + papan kanan", () => {
   const p = exampleProject();
   const side = clean(desktopSidebar([p], p.id, { dot: "pending" }));
   assert.ok(side.includes("Papan Cerita") && side.includes("Cerita baru"));
@@ -227,14 +227,29 @@ test("desktop: rel kiri, tab, kepala, papan tiga kolom + jalur lepas", () => {
   assert.ok(head.includes(p.title) && head.includes(p.logline));
   assert.ok(/tag word">\d+ kata/.test(head));
 
-  const board = clean(desktopBoardView(p, { beatId: 9 }));
+  // Kolom papan kanan: 15 ketukan tiga babak bertumpuk, jalur lepas,
+  // baris terpilih tertandai, tombol + lepas tanpa FAB dobel.
+  const looseId = scenesOf(p, null)[0].id;
+  const board = clean(desktopBoardView(p, { beatId: 9, sceneId: looseId }));
+  assert.ok(board.includes("board-rail-head") && board.includes(">Papan</h2>"));
   assert.equal(count(board, 'class="act"'), 3);
   assert.equal(count(board, "beat-row"), 15);
   assert.equal(count(board, "pillar-no"), 5);
   assert.ok(board.includes("loose-lane") && board.includes("Adegan lepas"));
   assert.ok(board.includes("2 lepas"));
-  assert.ok(board.includes("is-selected"));        // baris terpilih tertandai
-  assert.equal(count(board, 'class="fab"'), 1);
+  assert.equal(count(board, "is-selected"), 2);   // ketukan + adegan lepas
+  assert.ok(board.includes('class="rail-add"'));
+  assert.ok(!board.includes('class="fab"'));
+
+  // Bidang besar kiri sebelum memilih: ajakan + adegan lepas yang ada.
+  const stage = clean(desktopStageView(p));
+  assert.ok(stage.includes("stage-empty"));
+  assert.ok(stage.includes("Pilih ketukan atau adegan di papan sebelah kanan"));
+  assert.ok(stage.includes("Adegan lepas baru"));
+  assert.equal(count(stage, "scene-row"), 2);
+  const stageEmpty = clean(desktopStageView(createProject("")));
+  assert.ok(stageEmpty.includes("Adegan lepas baru"));
+  assert.ok(!stageEmpty.includes("scene-row"));
 
   const empty = clean(desktopBoardView(createProject("")));
   assert.ok(empty.includes("Belum ada adegan lepas."));

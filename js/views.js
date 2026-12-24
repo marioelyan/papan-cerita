@@ -532,7 +532,7 @@ export const TABS = [
   { id: "periksa", label: "Periksa", glyph: "✓" },
 ];
 
-export const APP_VERSION = "9";
+export const APP_VERSION = "10";
 
 // Navigasi bawah selalu ada. Di dalam cerita empat tab cerita plus
 // Pengaturan; di tingkat atas Daftar plus Pengaturan. Titik sinkron
@@ -635,9 +635,8 @@ export function settingsView(sync, { hasToken = false, syncing = false } = {}) {
 export { beatFilled };
 
 // --- Desktop (≥1024px) ------------------------------------------------------
-// Shell yang sama bahasanya: rel kiri daftar cerita, tab di atas isi,
-// papan tiga kolom babak, detail di panel kanan. Telepon tidak memakai
-// fungsi-fungsi ini sama sekali.
+// Bidang adegan besar di kiri, daftar papan kolom kecil di kanan.
+// Telepon tidak memakai fungsi-fungsi ini sama sekali.
 
 export function cadanganSheet() {
   return sheet("cadangan", "Cadangan", `
@@ -703,9 +702,18 @@ export function desktopHead(p) {
     </header>`;
 }
 
+// Kolom papan di kanan: lebih kecil dari bidang adegan, bergulir
+// sendiri. Lima belas ketukan bertumpuk per babak, pratinjau ringkas,
+// jalur adegan lepas di bawahnya. Ketuk ketukan/adegan mengganti
+// bidang besar di kiri.
 export function desktopBoardView(p, { beatId = null, sceneId = "" } = {}) {
   const loose = scenesOf(p, null);
+  const g = progress(p);
   return `
+    <div class="board-rail-head">
+      <h2>Papan</h2>
+      <span class="tags">${tag("beat", `${g.filled}/15 ketukan`, g.filled)}${loose.length ? tag("loose", `${num(loose.length)} lepas`, loose.length) : ""}</span>
+    </div>
     <div class="board-acts">${ACTS.map((act) => `
       <section class="act">
         <h2 class="act-label">${act.name}</h2>
@@ -718,13 +726,30 @@ export function desktopBoardView(p, { beatId = null, sceneId = "" } = {}) {
         <h2>Adegan lepas</h2>
         ${tag("loose", `${num(loose.length)} lepas`, loose.length)}
         <button class="text-btn muted-btn" data-action="open-loose">Lihat semua ›</button>
+        <button class="rail-add" data-action="add-scene" data-beat=""
+          aria-label="Adegan lepas baru">+</button>
       </div>
       ${loose.length
         ? `<div class="loose-lane-list">${loose.map((s) => sceneCard(s, s.id === sceneId)).join("")}</div>`
         : `<p class="quiet">Belum ada adegan lepas.</p>`}
-    </section>
-    <button class="fab" data-action="add-scene" data-beat=""
-      aria-label="Adegan lepas baru">+</button>`;
+    </section>`;
+}
+
+// Bidang besar di kiri sebelum ada adegan/ketukan terpilih: ajakan
+// memilih dari papan di kanan, plus adegan lepas yang sudah ada
+// supaya bidangnya langsung bisa dipakai menulis.
+export function desktopStageView(p) {
+  const loose = scenesOf(p, null);
+  return `
+    <div class="stage-empty">
+      <h2>Adegan</h2>
+      <p>Pilih ketukan atau adegan di papan sebelah kanan,
+        atau mulai dari satu adegan yang sudah kebayang.</p>
+      <button class="btn empty-main" data-action="add-scene" data-beat="">Adegan lepas baru</button>
+    </div>
+    ${loose.length ? `
+    <div class="check-head"><span>Adegan lepas</span>${tag("loose", `${num(loose.length)} lepas`, loose.length)}</div>
+    <div class="list">${loose.map((s) => sceneCard(s)).join("")}</div>` : ""}`;
 }
 
 export function desktopHomeView() {

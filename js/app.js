@@ -10,7 +10,8 @@ import {
 import {
   beatView, boardView, bottomNav, cadanganSheet, characterView, charactersView,
   checkView, desktopBoardView, desktopHead, desktopHomeView, desktopSidebar,
-  desktopTabs, esc, identityView, looseView, num, projectsView, sceneView,
+  desktopStageView, desktopTabs, esc, identityView, looseView, num,
+  projectsView, sceneView,
   settingsView,
 } from "./views.js";
 import {
@@ -178,32 +179,30 @@ function render() {
 }
 
 
-// Desktop: rel kiri, tab di atas, detail di panel kanan. Keadaan layar
-// yang sama dengan telepon, hanya susunannya yang memanfaatkan lebar.
+// Desktop: rel daftar cerita, bidang adegan besar di kiri, daftar
+// papan kolom kecil di kanan. Keadaan layar yang sama dengan telepon,
+// hanya susunannya yang memanfaatkan lebar.
 function renderDesktop() {
   const s = screen();
   const dot = syncDot(syncState, syncing);
   const scrolls = keepScroll
-    ? [...root.querySelectorAll(".desktop-side, .desktop-main, .desktop-panel")]
+    ? [...root.querySelectorAll(".desktop-side, .desktop-main, .desktop-board")]
         .map((el) => el.scrollTop)
     : null;
   keepScroll = false;
 
   let main = "";
-  let panel = "";
+  let board = "";
   let mainClass = "";
 
-  const tabMain = (tab, selected = {}) => {
+  // Kepala + tab tinggal di bidang kiri; kolom papan di kanan penuh
+  // setinggi layar dan bergulir sendiri.
+  const stage = (tab, inner) => {
     mainClass = `tab-${tab}`;
-    const body = {
-      cerita: () => `<div class="reading">${identityView(project)}</div>`,
-      papan: () => desktopBoardView(project, selected),
-      tokoh: () => charactersView(project, selected.characterId || ""),
-      periksa: () => `<div class="reading">${checkView(project)}</div>`,
-    }[tab]();
-    // Layar Cerita sudah membawa judul, logline, dan tagnya sendiri.
-    return `${tab === "cerita" ? "" : desktopHead(project)}${desktopTabs(tab)}${body}`;
+    return `<div class="stage-inner">${desktopHead(project)}${desktopTabs(tab)}${inner}</div>`;
   };
+  const boardRail = (selected = {}) =>
+    `<aside class="desktop-board" aria-label="Papan">${desktopBoardView(project, selected)}</aside>`;
 
   if (s.kind === "settings") {
     mainClass = "tab-pengaturan";
@@ -212,44 +211,65 @@ function renderDesktop() {
   } else if (s.kind === "projects" || !project) {
     main = projects.length ? desktopHomeView() : projectsView([]);
   } else if (s.kind === "tab") {
-    main = tabMain(s.tab || "papan");
+    const tab = s.tab || "papan";
+    if (tab === "papan") {
+      main = stage(tab, desktopStageView(project));
+      board = boardRail();
+    } else if (tab === "cerita") {
+      mainClass = "tab-cerita";
+      main = `<div class="stage-inner">${desktopTabs(tab)}<div class="reading">${identityView(project)}</div></div>`;
+    } else if (tab === "tokoh") {
+      main = stage(tab, charactersView(project));
+    } else {
+      main = stage(tab, `<div class="reading">${checkView(project)}</div>`);
+    }
+  } else if (s.kind === "character") {
+    const c = characterById(project, s.characterId);
+    if (!c) { stack.pop(); return renderDesktop(); }
+    // Detail tokoh memakai bidang besar yang sama.
+    main = stage("tokoh", `<div class="reading">${characterView(project, c)}</div>`);
   } else {
-    // Detail membuka panel kanan; isi tengah tetap tab asalnya.
-    const prev = stack[stack.length - 2];
-    const under = prev?.kind === "tab" ? prev.tab
-      : s.kind === "character" ? "tokoh" : (s.tab || "papan");
+    // Ketukan, daftar lepas, dan editor adegan tinggal di bidang
+    // besar di kiri; papan di kanan menandai yang terpilih.
     const selected = {
       beatId: s.kind === "beat" ? s.beatId : null,
       sceneId: s.kind === "scene" ? s.sceneId : "",
-      characterId: s.kind === "character" ? s.characterId : "",
     };
-    if (s.kind === "beat") panel = beatView(project, beatById(s.beatId));
-    else if (s.kind === "loose") panel = looseView(project);
+    let inner = "";
+    if (s.kind === "beat") inner = beatView(project, beatById(s.beatId));
+    else if (s.kind === "loose") inner = looseView(project);
     else if (s.kind === "scene") {
       const sc = sceneById(project, s.sceneId);
       if (!sc) { stack.pop(); return renderDesktop(); }
-      panel = sceneView(project, sc);
+      inner = sceneView(project, sc);
       if (sc.beatId !== null) selected.beatId = sc.beatId;
-    } else if (s.kind === "character") {
-      const c = characterById(project, s.characterId);
-      if (!c) { stack.pop(); return renderDesktop(); }
-      panel = characterView(project, c);
     }
-    main = tabMain(under === "cerita" ? "papan" : under, selected);
+    main = stage("papan", inner);
+    board = boardRail(selected);
   }
 
   root.innerHTML = `
-    <div class="desktop${panel ? " has-panel" : ""}">
+    <div class="desktop${board ? " has-board" : ""}">
       ${desktopSidebar(projects, project?.id || "",
         { dot, settings: s.kind === "settings" })}
       <section class="desktop-main ${mainClass}">${main}</section>
-      ${panel ? `<aside class="desktop-panel" aria-label="Detail">${panel}</aside>` : ""}
+      ${board}
       ${cadanganSheet()}
     </div>`;
   growAll();
   if (scrolls) {
-    root.querySelectorAll(".desktop-side, .desktop-main, .desktop-panel")
+    root.querySelectorAll(".desktop-side, .desktop-main, .desktop-board")
       .forEach((el, i) => { el.scrollTop = scrolls[i] || 0; });
+  } else {
+    // Baris terpilih di kolom papan jangan sampai di luar pandangan.
+    const boardEl = root.querySelector(".desktop-board");
+    const sel = boardEl?.querySelector(".is-selected");
+    if (boardEl && sel) {
+      const b = boardEl.getBoundingClientRect();
+      const r = sel.getBoundingClientRect();
+      if (r.bottom > b.bottom - 12) boardEl.scrollTop += r.bottom - b.bottom + 16;
+      else if (r.top < b.top + 76) boardEl.scrollTop -= b.top + 76 - r.top;
+    }
   }
 }
 
@@ -606,7 +626,7 @@ addEventListener("keydown", (e) => {
   root.querySelector(".info-bubble")?.setAttribute("hidden", "");
   root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
   root.querySelectorAll(".picker").forEach((el) => el.setAttribute("hidden", ""));
-  // Di desktop Esc berikutnya menutup panel detail, kembali ke papannya.
+  // Di desktop Esc berikutnya keluar dari detail, kembali ke bidang adegan.
   if (!openSheet && desktopQuery.matches &&
       ["beat", "loose", "scene", "character"].includes(screen().kind)) {
     saveNow().catch(() => {});

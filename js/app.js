@@ -214,7 +214,9 @@ function renderDesktop() {
     const tab = s.tab || "papan";
     if (tab === "papan") {
       main = stage(tab, desktopStageView(project));
-      board = boardRail();
+      // Bidang kiri sudah punya baris Adegan lepas baru; tombol +
+      // kolom papan disembunyikan supaya tidak dobel.
+      board = boardRail({ showAdd: false });
     } else if (tab === "cerita") {
       mainClass = "tab-cerita";
       main = `<div class="stage-inner">${desktopTabs(tab)}<div class="reading">${identityView(project)}</div></div>`;

@@ -613,12 +613,18 @@ input[type="password"]:focus { outline: none; border-bottom-color: var(--muted);
   .stage-inner textarea.title { font-size: 28px; }
   .stage-inner textarea.scene-body { min-height: 300px; font-size: 17.5px; }
   .stage-inner textarea.beat-text { min-height: 84px; }
-  .stage-empty { padding: 64px 0 8px; max-width: 520px; }
-  .stage-empty h2 { font-size: 15px; letter-spacing: 0; text-transform: none;
-    color: var(--text); font-weight: 680; }
-  .stage-empty p { color: var(--muted); font-size: 15.5px; line-height: 1.6;
-    margin-top: 10px; }
-  .stage-empty .btn { margin-top: 24px; }
+  /* Bidang adegan kosong: label kecil + daftar garis rambut yang
+     sama dengan baris adegan lain. Baris tambah membuka daftarnya,
+     lingkaran + grafit kecil seperti tombol + kolom papan. */
+  .stage-head { margin-top: 24px; }
+  .stage-add { padding: 12px 8px; margin: 0 -8px; border-radius: 10px; }
+  .stage-add:hover { background: var(--surface-2); }
+  .stage-add-plus { flex: none; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--solid); color: var(--on-solid);
+    font-size: 20px; font-weight: 300; line-height: 1;
+    display: flex; align-items: center; justify-content: center; }
+  .stage-add .row-title { font-size: 15.5px; }
+  .stage-list + .quiet { padding: 12px 2px; }
 
   /* Kolom papan kanan: ringkas, bergulir sendiri */
   .board-rail-head { position: sticky; top: 0; z-index: 5;

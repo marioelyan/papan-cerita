@@ -241,15 +241,21 @@ test("desktop: rel kiri, tab, kepala, bidang adegan kiri + papan kanan", () => {
   assert.ok(board.includes('class="rail-add"'));
   assert.ok(!board.includes('class="fab"'));
 
-  // Bidang besar kiri sebelum memilih: ajakan + adegan lepas yang ada.
+  // Bidang besar kiri sebelum memilih: label kecil + daftar garis
+  // rambut dibuka baris tambah, tanpa tombol gelap besar dan tanpa
+  // kalimat penjelasan. Tombol + papan disembunyikan di keadaan ini.
   const stage = clean(desktopStageView(p));
-  assert.ok(stage.includes("stage-empty"));
-  assert.ok(stage.includes("Pilih ketukan atau adegan di papan sebelah kanan"));
-  assert.ok(stage.includes("Adegan lepas baru"));
+  assert.ok(stage.includes("stage-head") && stage.includes("Adegan lepas"));
+  assert.ok(stage.includes("stage-add") && stage.includes("Adegan lepas baru"));
+  assert.ok(!stage.includes("empty-main") && !stage.includes("stage-empty"));
+  assert.ok(!stage.includes("Pilih ketukan atau adegan"));
   assert.equal(count(stage, "scene-row"), 2);
   const stageEmpty = clean(desktopStageView(createProject("")));
-  assert.ok(stageEmpty.includes("Adegan lepas baru"));
+  assert.ok(stageEmpty.includes("stage-add"));
+  assert.ok(stageEmpty.includes("Belum ada adegan lepas."));
+  assert.ok(!stageEmpty.includes("empty-main"));
   assert.ok(!stageEmpty.includes("scene-row"));
+  assert.ok(!clean(desktopBoardView(p, { showAdd: false })).includes("rail-add"));
 
   const empty = clean(desktopBoardView(createProject("")));
   assert.ok(empty.includes("Belum ada adegan lepas."));

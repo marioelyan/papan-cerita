@@ -8,8 +8,8 @@
 
 import {
   ACTS, BEATS, EMOTIONS, FORM_CHOICES, GENRE_CHOICES, ROLE_CHOICES, STATUSES, beatById,
-  beatFilled, beatWordCount, checkProject, isPillar, progress,
-  projectWordCount, sceneWordCount, scenesOf,
+  beatFilled, beatWordCount, checkProject, cleanComments, commentAnchor,
+  isPillar, progress, projectWordCount, sceneWordCount, scenesOf,
 } from "./model.js";
 
 export const esc = (v) => String(v ?? "")
@@ -328,6 +328,88 @@ function homePicker(s) {
   </div>`;
 }
 
+// Komentar isi adegan: sorotan tinggal di lapisan belakang textarea,
+// jadi teks yang tersimpan tetap polos dan mengetik tidak berubah.
+const commentWhen = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d) ? "" : d.toLocaleString("id-ID", {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit",
+  }).replace(/\./g, ":");
+};
+
+export function sceneBodyHighlightHTML(s) {
+  const body = String(s?.what ?? "");
+  const anchors = cleanComments(s?.comments)
+    .filter((c) => !c.resolved)
+    .map((comment) => ({ comment, ...commentAnchor(s, comment) }))
+    .filter((a) => a.attached);
+  if (!body) return "";
+  const points = new Set([0, body.length]);
+  anchors.forEach((a) => { points.add(a.start); points.add(a.end); });
+  const sorted = [...points].sort((a, b) => a - b);
+  return sorted.slice(0, -1).map((start, i) => {
+    const end = sorted[i + 1];
+    const text = esc(body.slice(start, end));
+    const ids = anchors
+      .filter((a) => a.start <= start && a.end >= end)
+      .map((a) => a.comment.id);
+    return ids.length
+      ? `<mark class="comment-mark${ids.length > 1 ? " is-overlap" : ""}" data-comment-ids="${esc(ids.join(" "))}">${text}</mark>`
+      : text;
+  }).join("") + `<span class="backdrop-sentinel"> </span>`;
+}
+
+const commentStatus = (s, c) => c.resolved
+  ? `<span class="tag comment-done">Selesai</span>`
+  : commentAnchor(s, c).attached ? ""
+  : `<span class="tag comment-detached">Tidak menempel</span>`;
+
+const commentActions = (c) => `
+  <div class="comment-actions">
+    <button class="text-btn muted-btn" data-action="toggle-comment" data-id="${esc(c.id)}">
+      ${c.resolved ? "Buka lagi" : "Tandai selesai"}</button>
+    <button class="text-btn danger comment-delete" data-action="delete-comment"
+      data-id="${esc(c.id)}">Hapus</button>
+  </div>`;
+
+export function commentsListHTML(s) {
+  const comments = cleanComments(s?.comments);
+  if (!comments.length) return "";
+  const open = comments.filter((c) => !c.resolved).length;
+  return `
+    <section class="comments" aria-label="Komentar isi adegan">
+      <div class="check-head comments-head"><span>Komentar</span>
+        ${tag("comment", `${num(open)} belum selesai`, open)}</div>
+      <div class="list comments-list">${comments.map((c) => `
+        <article class="comment-item${c.resolved ? " is-resolved" : ""}"
+          data-comment-item="${esc(c.id)}">
+          <button class="comment-open" data-action="open-comment" data-id="${esc(c.id)}">
+            <span class="comment-quote">“${esc(c.quote)}”</span>
+            <span class="comment-text">${esc(c.text)}</span>
+            <span class="comment-meta">${esc(commentWhen(c.createdAt))}${commentStatus(s, c)}</span>
+          </button>
+          ${commentActions(c)}
+        </article>`).join("")}</div>
+    </section>`;
+}
+
+function commentSheets(s) {
+  const comments = cleanComments(s?.comments);
+  return `
+    ${sheet("comment-new", "Komentar", `
+      <p class="comment-quote sheet-quote" data-comment-quote></p>
+      <label class="quiet-field"><span>Catatan</span>
+        <textarea class="sheet-body auto" data-comment-draft
+          placeholder="Apa yang perlu diingat dari kalimat ini?"></textarea></label>
+      <button class="text-btn comment-save" data-action="save-comment">Simpan komentar</button>`, "Batal")}
+    ${comments.map((c) => sheet(`comment-${c.id}`, "Komentar", `
+      <p class="comment-quote sheet-quote">“${esc(c.quote)}”</p>
+      <p class="comment-sheet-text">${esc(c.text)}</p>
+      <p class="comment-meta">${esc(commentWhen(c.createdAt))}${commentStatus(s, c)}</p>
+      ${commentActions(c)}`, "Tutup")).join("")}`;
+}
+
 export function sceneView(p, s) {
   const f = (k) => `data-scene-field="${k}"`;
   const home = s.beatId === null
@@ -347,7 +429,12 @@ export function sceneView(p, s) {
     ${homePicker(s)}
     <textarea class="title auto" rows="1" ${f("title")}
       placeholder="Judul adegan" autocomplete="off">${esc(s.title)}</textarea>
-    ${area(f("what"), s.what, "Adegannya sendiri, seadanya.", "scene-body auto")}
+    <div class="scene-body-wrap">
+      <div class="scene-body-backdrop" data-scene-backdrop aria-hidden="true">${sceneBodyHighlightHTML(s)}</div>
+      ${area(`${f("what")} data-scene-body`, s.what, "Adegannya sendiri, seadanya.", "scene-body auto")}
+      <button class="comment-add" data-action="open-comment-new" hidden>Komentar</button>
+    </div>
+    <div data-comments-region>${commentsListHTML(s)}</div>
     <div class="emo-pills">${Object.entries(EMOTIONS).map(([k, e]) =>
       `<button class="emo-pill ${k}" data-action="set-emotion" data-value="${k}"
         aria-pressed="${s.emotion === k}">${e.mark} ${e.label}</button>`).join("")}</div>
@@ -371,7 +458,8 @@ export function sceneView(p, s) {
         <button class="text-btn muted-btn" data-action="scene-down" data-id="${s.id}" ${i === siblings.length - 1 ? "disabled" : ""}>Turunkan</button>
       </div>` : ""}
       <button class="text-btn danger" data-action="delete-scene">Hapus adegan ini</button>
-    </details>`;
+    </details>
+    ${commentSheets(s)}`;
 }
 
 
@@ -532,7 +620,7 @@ export const TABS = [
   { id: "periksa", label: "Periksa", glyph: "✓" },
 ];
 
-export const APP_VERSION = "11";
+export const APP_VERSION = "12";
 
 // Navigasi bawah selalu ada. Di dalam cerita empat tab cerita plus
 // Pengaturan; di tingkat atas Daftar plus Pengaturan. Titik sinkron

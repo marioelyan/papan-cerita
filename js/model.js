@@ -130,6 +130,121 @@ export const beatWordCount = (project, beatId) =>
 export const projectWordCount = (project) =>
   project.scenes.reduce((n, s) => n + sceneWordCount(s), 0);
 
+// --- Komentar isi adegan ----------------------------------------------------
+// Komentar hanya menempel pada `what` (isi adegan). Jangkarnya kutipan
+// persis + posisi terakhir yang diketahui; tidak ada HTML di data.
+
+const cleanComment = (raw) => {
+  if (!raw || typeof raw !== "object") return null;
+  const quote = str(raw.quote);
+  const text = str(raw.text).trim();
+  if (!quote.trim() || !text) return null;
+  const start = Number.isFinite(Number(raw.start)) ? Math.max(0, Math.trunc(Number(raw.start))) : 0;
+  const end = Number.isFinite(Number(raw.end))
+    ? Math.max(start, Math.trunc(Number(raw.end))) : start + quote.length;
+  return {
+    // ID dipakai di atribut dan nama lembar; hanya bentuk aman yang lolos.
+    id: typeof raw.id === "string" && /^[A-Za-z0-9_-]+$/.test(raw.id) ? raw.id : uid(),
+    quote,
+    start,
+    end,
+    text,
+    resolved: Boolean(raw.resolved),
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : now(),
+    resolvedAt: typeof raw.resolvedAt === "string" ? raw.resolvedAt : null,
+  };
+};
+
+export function cleanComments(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(cleanComment).filter(Boolean)
+    .map((c) => {
+      if (seen.has(c.id)) c.id = uid();
+      seen.add(c.id);
+      return c;
+    });
+}
+
+export function addComment(scene, fields = {}) {
+  if (!scene) return null;
+  const quote = str(fields.quote);
+  const text = str(fields.text).trim();
+  if (!quote.trim() || !text) return null;
+  const start = Number.isFinite(Number(fields.start))
+    ? Math.max(0, Math.trunc(Number(fields.start))) : 0;
+  const comment = cleanComment({
+    ...fields,
+    quote,
+    text,
+    start,
+    end: Number.isFinite(Number(fields.end)) ? Number(fields.end) : start + quote.length,
+    resolved: false,
+    resolvedAt: null,
+    createdAt: typeof fields.createdAt === "string" ? fields.createdAt : now(),
+  });
+  if (!comment) return null;
+  if (!Array.isArray(scene.comments)) scene.comments = [];
+  scene.comments.push(comment);
+  return comment;
+}
+
+// Cari kutipan persis di teks sekarang. Bila muncul berkali-kali,
+// yang terdekat dengan posisi lama yang dipakai. Tidak ketemu berarti
+// tidak menempel; jangan pernah menyorot teks lain sebagai gantinya.
+export function commentAnchor(scene, comment) {
+  const body = str(scene?.what);
+  const quote = str(comment?.quote);
+  if (!quote) return { attached: false, start: -1, end: -1 };
+  const oldStart = Number.isFinite(Number(comment.start)) ? Number(comment.start) : 0;
+  let best = -1;
+  let from = 0;
+  while (from <= body.length) {
+    const at = body.indexOf(quote, from);
+    if (at < 0) break;
+    if (best < 0 || Math.abs(at - oldStart) < Math.abs(best - oldStart)) best = at;
+    from = at + Math.max(1, quote.length);
+  }
+  return best < 0
+    ? { attached: false, start: -1, end: -1 }
+    : { attached: true, start: best, end: best + quote.length };
+}
+
+export const commentAnchors = (scene, { unresolvedOnly = true } = {}) =>
+  cleanComments(scene?.comments)
+    .filter((c) => !unresolvedOnly || !c.resolved)
+    .map((comment) => ({ comment, ...commentAnchor(scene, comment) }));
+
+// Sesudah teks diubah, posisi yang masih menempel mengikuti kutipannya.
+// Yang tidak ketemu dibiarkan pada posisi lama sebagai petunjuk terakhir.
+export function refreshCommentAnchors(scene) {
+  if (!scene || !Array.isArray(scene.comments)) return false;
+  let changed = false;
+  for (const comment of scene.comments) {
+    const anchor = commentAnchor(scene, comment);
+    if (anchor.attached && (comment.start !== anchor.start || comment.end !== anchor.end)) {
+      comment.start = anchor.start;
+      comment.end = anchor.end;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export function setCommentResolved(scene, id, resolved, at = now()) {
+  const comment = scene?.comments?.find((c) => c.id === id);
+  if (!comment) return false;
+  comment.resolved = Boolean(resolved);
+  comment.resolvedAt = comment.resolved ? at : null;
+  return true;
+}
+
+export function removeComment(scene, id) {
+  if (!scene || !Array.isArray(scene.comments)) return false;
+  const before = scene.comments.length;
+  scene.comments = scene.comments.filter((c) => c.id !== id);
+  return scene.comments.length !== before;
+}
+
 // --- Adegan -----------------------------------------------------------------
 
 export function scenesOf(project, beatId) {
@@ -159,6 +274,7 @@ export function addScene(project, beatId = null, fields = {}) {
     words: str(fields.words),        // perkiraan kata, bebas
     status: STATUSES.includes(fields.status) ? fields.status : "ide",
     characterIds: Array.isArray(fields.characterIds) ? [...fields.characterIds] : [],
+    comments: cleanComments(fields.comments),
     note: str(fields.note),
     createdAt: typeof fields.createdAt === "string" ? fields.createdAt
       : fields.createdAt === null ? null : now(),

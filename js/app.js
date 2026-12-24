@@ -3,16 +3,17 @@
 
 import * as db from "./db.js";
 import {
-  addCharacter, addScene, beatById, characterById, createProject, exportJSON,
-  importJSON, markBeat, moveScene, normalizeProject, projectToMarkdown,
-  removeCharacter, removeScene, reorderScene, sceneById, sceneWordCount, slugify, touch,
+  addCharacter, addComment, addScene, beatById, characterById, commentAnchor,
+  createProject, exportJSON, importJSON, markBeat, moveScene, normalizeProject,
+  projectToMarkdown, refreshCommentAnchors, removeCharacter, removeComment,
+  removeScene, reorderScene, sceneById, sceneWordCount, setCommentResolved,
+  slugify, touch,
 } from "./model.js";
 import {
   beatView, boardView, bottomNav, cadanganSheet, characterView, charactersView,
-  checkView, desktopBoardView, desktopHead, desktopHomeView, desktopSidebar,
-  desktopStageView, desktopTabs, esc, identityView, looseView, num,
-  projectsView, sceneView,
-  settingsView,
+  checkView, commentsListHTML, desktopBoardView, desktopHead, desktopHomeView,
+  desktopSidebar, desktopStageView, desktopTabs, esc, identityView, looseView,
+  num, projectsView, sceneBodyHighlightHTML, sceneView, settingsView,
 } from "./views.js";
 import {
   freshSyncState, githubClient, markDirty, normalizeSyncState, parseRepo,
@@ -309,6 +310,93 @@ function renderInPlace(sheetName = "") {
 const focusTitle = () => requestAnimationFrame(() =>
   root.querySelector("input.title, textarea.title")?.focus());
 
+// Komentar hanya untuk isi adegan. Pilihan teks disimpan sampai lembar
+// komentar disimpan/dibatalkan; tombolnya mengikuti posisi pilihan.
+let pendingComment = null;
+let commentFrame = 0;
+let sceneBodyWasFocused = false;
+
+const currentScene = () => screen().kind === "scene"
+  ? sceneById(project, screen().sceneId) : null;
+
+function hideCommentAdd() {
+  const pill = root.querySelector(".comment-add");
+  if (pill) pill.hidden = true;
+}
+
+function measureSelection(textarea, start, end) {
+  const wrap = textarea.closest(".scene-body-wrap");
+  if (!wrap) return null;
+  const style = getComputedStyle(textarea);
+  const mirror = document.createElement("div");
+  mirror.setAttribute("aria-hidden", "true");
+  Object.assign(mirror.style, {
+    position: "absolute", left: "0", top: "0", visibility: "hidden",
+    pointerEvents: "none", boxSizing: "border-box",
+    width: `${textarea.offsetWidth}px`,
+    fontFamily: style.fontFamily, fontSize: style.fontSize,
+    fontWeight: style.fontWeight, fontStyle: style.fontStyle,
+    lineHeight: style.lineHeight, letterSpacing: style.letterSpacing,
+    padding: style.padding, whiteSpace: "pre-wrap",
+    overflowWrap: style.overflowWrap, wordBreak: style.wordBreak,
+    tabSize: style.tabSize,
+  });
+  const mark = document.createElement("span");
+  mark.textContent = textarea.value.slice(start, end) || " ";
+  mirror.append(document.createTextNode(textarea.value.slice(0, start)), mark,
+    document.createTextNode(textarea.value.slice(end)));
+  wrap.append(mirror);
+  const box = {
+    left: mark.offsetLeft + mark.offsetWidth / 2,
+    top: mark.offsetTop,
+    height: mark.offsetHeight || parseFloat(style.lineHeight) || 28,
+    width: wrap.clientWidth,
+    wrapHeight: wrap.clientHeight,
+  };
+  mirror.remove();
+  return box;
+}
+
+function updateCommentSelection() {
+  cancelAnimationFrame(commentFrame);
+  commentFrame = requestAnimationFrame(() => {
+    const scene = currentScene();
+    const textarea = root.querySelector("[data-scene-body]");
+    const pill = root.querySelector(".comment-add");
+    if (!scene || !textarea || !pill || document.activeElement !== textarea) {
+      hideCommentAdd();
+      return;
+    }
+    let start = textarea.selectionStart ?? 0;
+    let end = textarea.selectionEnd ?? 0;
+    if (start > end) [start, end] = [end, start];
+    while (start < end && /\s/.test(textarea.value[start])) start++;
+    while (end > start && /\s/.test(textarea.value[end - 1])) end--;
+    const quote = textarea.value.slice(start, end);
+    if (!quote.trim()) {
+      pendingComment = null;
+      hideCommentAdd();
+      return;
+    }
+    pendingComment = { sceneId: scene.id, start, end, quote };
+    const box = measureSelection(textarea, start, end);
+    if (!box) return hideCommentAdd();
+    pill.hidden = false;
+    pill.style.left = `${Math.min(Math.max(box.left, 58), Math.max(58, box.width - 58))}px`;
+    const below = box.top + box.height + 7;
+    pill.style.top = `${below + 46 <= box.wrapHeight ? below : Math.max(0, box.top - 49)}px`;
+  });
+}
+
+document.addEventListener("selectionchange", updateCommentSelection);
+root.addEventListener("mousedown", (event) => {
+  if (event.target.closest(".comment-add")) event.preventDefault();
+});
+root.addEventListener("pointerdown", (event) => {
+  const textarea = event.target.closest?.("[data-scene-body]");
+  sceneBodyWasFocused = Boolean(textarea && document.activeElement === textarea);
+}, true);
+
 async function refresh() {
   projects = (await db.listProjects()).map(normalizeProject);
 }
@@ -362,9 +450,24 @@ root.addEventListener("click", async (event) => {
     bubble.hidden = true;
     root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
   }
+  if (event.target.matches?.("[data-scene-body]") && !sceneBodyWasFocused) {
+    const textarea = event.target;
+    const scene = currentScene();
+    setTimeout(() => {
+      if (!scene || textarea.selectionStart !== textarea.selectionEnd) return;
+      const at = textarea.selectionStart ?? -1;
+      const hit = (scene.comments || [])
+        .filter((c) => !c.resolved)
+        .map((comment) => ({ comment, ...commentAnchor(scene, comment) }))
+        .filter((a) => a.attached && at >= a.start && at < a.end)
+        .sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
+      if (hit) showSheet(`comment-${hit.comment.id}`);
+    }, 0);
+  }
   const el = event.target.closest("[data-action]");
   if (!el || el.disabled) return;
   const { action, id, beat, value } = el.dataset;
+  if (action === "close-sheet") pendingComment = null;
   const tab = screen().tab || "papan";
 
   switch (action) {
@@ -543,6 +646,53 @@ root.addEventListener("click", async (event) => {
       stack = [{ kind: "projects" }];
       return render();
     }
+    case "open-comment-new": {
+      const scene = currentScene();
+      if (!scene || !pendingComment || pendingComment.sceneId !== scene.id)
+        return toast("Pilih kalimatnya dulu ya.");
+      hideCommentAdd();
+      const quote = root.querySelector("[data-comment-quote]");
+      const draft = root.querySelector("[data-comment-draft]");
+      if (quote) quote.textContent = `“${pendingComment.quote}”`;
+      if (draft) draft.value = "";
+      showSheet("comment-new");
+      requestAnimationFrame(() => { grow(draft); draft?.focus(); });
+      return;
+    }
+    case "save-comment": {
+      const scene = currentScene();
+      const draft = root.querySelector("[data-comment-draft]");
+      const text = draft?.value.trim() || "";
+      if (!scene || !pendingComment || pendingComment.sceneId !== scene.id)
+        return toast("Pilih kalimatnya dulu ya.");
+      if (!text) { toast("Komentarnya masih kosong."); return draft?.focus(); }
+      const comment = addComment(scene, { ...pendingComment, text });
+      if (!comment) return toast("Komentarnya belum bisa disimpan.");
+      pendingComment = null;
+      scene.updatedAt = new Date().toISOString();
+      save();
+      renderInPlace();
+      return toast("Komentar disimpan.");
+    }
+    case "open-comment": return showSheet(`comment-${id}`);
+    case "toggle-comment": {
+      const scene = currentScene();
+      const comment = scene?.comments?.find((c) => c.id === id);
+      if (!scene || !comment) return;
+      setCommentResolved(scene, id, !comment.resolved);
+      scene.updatedAt = new Date().toISOString();
+      save();
+      return renderInPlace();
+    }
+    case "delete-comment": {
+      const scene = currentScene();
+      if (!scene || !confirm("Hapus komentar ini?")) return;
+      if (removeComment(scene, id)) {
+        scene.updatedAt = new Date().toISOString();
+        save();
+      }
+      return renderInPlace();
+    }
     case "open-sheet": return showSheet(id);
     case "close-sheet": return renderInPlace();
     case "toggle-genre": {
@@ -588,6 +738,7 @@ root.addEventListener("click", async (event) => {
 function onField(event) {
   const el = event.target;
   if (!project || !el.dataset) return;
+  if (el.dataset.commentDraft !== undefined) return grow(el);
   const s = screen();
 
   if (el.dataset.field) project[el.dataset.field] = el.value;
@@ -605,6 +756,17 @@ function onField(event) {
         const n = sceneWordCount(sc);
         wc.textContent = `${num(n)} kata`;
         wc.classList.toggle("zero", !n);
+      }
+      if (el.dataset.sceneField === "what") {
+        // Sorotan dan status jangkar mengikuti teks tanpa menggambar
+        // ulang editor, supaya karet dan pilihan tidak terganggu.
+        refreshCommentAnchors(sc);
+        const backdrop = root.querySelector("[data-scene-backdrop]");
+        if (backdrop) backdrop.innerHTML = sceneBodyHighlightHTML(sc);
+        const region = root.querySelector("[data-comments-region]");
+        if (region) region.innerHTML = commentsListHTML(sc);
+        pendingComment = null;
+        hideCommentAdd();
       }
     }
   } else if (el.dataset.characterField && s.kind === "character") {
@@ -625,6 +787,8 @@ root.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") onFi
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const openSheet = root.querySelector(".picker:not([hidden])");
+  hideCommentAdd();
+  pendingComment = null;
   root.querySelector(".info-bubble")?.setAttribute("hidden", "");
   root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
   root.querySelectorAll(".picker").forEach((el) => el.setAttribute("hidden", ""));

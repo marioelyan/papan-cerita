@@ -199,3 +199,67 @@ test("total kata cerita termasuk adegan lepas, Markdown membawa identitas", () =
   p.note = "Catatan bebas uji.";
   assert.ok(projectToMarkdown(p).includes("Catatan bebas uji."));
 });
+
+import {
+  addComment, commentAnchor, refreshCommentAnchors, removeComment,
+  setCommentResolved,
+} from "../js/model.js";
+
+test("komentar isi adegan: tambah, jangkar, selesai, hapus, ekspor-impor", () => {
+  const p = createProject("Uji komentar");
+  const s = addScene(p, null, {
+    title: "Pagi",
+    what: "Laras membuka warung. Gang masih sepi. Laras membuka warung.",
+  });
+  const beforeWords = sceneWordCount(s);
+  const quote = "Gang masih sepi.";
+  const start = s.what.indexOf(quote);
+  const c = addComment(s, {
+    id: "k1", quote, start, end: start + quote.length,
+    text: "Sepinya perlu bunyi kecil.", createdAt: "2026-12-25T00:00:00.000Z",
+  });
+  assert.equal(c.resolved, false);
+  assert.equal(sceneWordCount(s), beforeWords); // komentar bukan isi adegan
+  assert.equal(addComment(s, { quote, start, text: "   " }), null);
+  assert.equal(addComment(s, { quote: " ", start: 0, text: "Isi" }), null);
+
+  // Teks ditambah di depan: kutipan yang sama diikuti posisinya.
+  s.what = `Pagi sekali. ${s.what}`;
+  assert.equal(refreshCommentAnchors(s), true);
+  assert.equal(s.what.slice(c.start, c.end), quote);
+  assert.equal(commentAnchor(s, c).attached, true);
+
+  // Kutipan ganda: yang terdekat posisi lama, bukan yang pertama.
+  const repeated = "Laras membuka warung.";
+  const second = s.what.lastIndexOf(repeated);
+  const dup = addComment(s, {
+    id: "k2", quote: repeated, start: second, end: second + repeated.length,
+    text: "Pengulangan ini sengaja?",
+  });
+  assert.equal(commentAnchor(s, dup).start, second);
+
+  // Kutipan hilang: tidak menempel, komentar dan kutipannya tetap ada.
+  s.what = s.what.replace(quote, "Gang mulai ramai.");
+  assert.deepEqual(commentAnchor(s, c), { attached: false, start: -1, end: -1 });
+  assert.equal(s.comments.find((x) => x.id === "k1").quote, quote);
+
+  assert.equal(setCommentResolved(s, "k1", true, "2026-12-25T01:00:00.000Z"), true);
+  assert.equal(c.resolvedAt, "2026-12-25T01:00:00.000Z");
+  assert.equal(setCommentResolved(s, "k1", false), true);
+  assert.equal(c.resolvedAt, null);
+
+  const [back] = importJSON(exportJSON([p]));
+  assert.deepEqual(back.scenes[0].comments, s.comments);
+  assert.equal(removeComment(s, "k2"), true);
+  assert.equal(removeComment(s, "tidak-ada"), false);
+});
+
+test("proyek lama tanpa comments terbaca sebagai daftar kosong", () => {
+  const [p] = importJSON(JSON.stringify({ projects: [{
+    title: "Lama", beats: {},
+    scenes: [{ title: "Adegan", beatId: null, what: "Satu kalimat." }],
+  }] }));
+  assert.deepEqual(p.scenes[0].comments, []);
+  const [back] = importJSON(exportJSON([p]));
+  assert.deepEqual(back, p);
+});

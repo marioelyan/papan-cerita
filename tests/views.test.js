@@ -263,3 +263,43 @@ test("desktop: rel kiri, tab, kepala, bidang adegan kiri + papan kanan", () => {
   assert.ok(clean(cadanganSheet()).includes('data-sheet="cadangan"'));
   assert.ok(clean(desktopSidebar([], "")).includes("Belum ada cerita."));
 });
+
+import { addComment, setCommentResolved } from "../js/model.js";
+import { commentsListHTML, sceneBodyHighlightHTML } from "../js/views.js";
+
+test("komentar adegan: sorotan, daftar, selesai tanpa sorotan, tidak menempel", () => {
+  const p = createProject("Uji");
+  const s = scenesOf(p, null)[0] || null;
+  assert.equal(s, null);
+  const scene = { id: "s1", beatId: null, order: 0, title: "Pagi",
+    what: "Laras membuka warung. Gang masih sepi.", emotion: "datar",
+    change: "", hook: "", want: "", obstacle: "", words: "", status: "ide",
+    characterIds: [], comments: [], note: "" };
+  p.scenes.push(scene);
+  const quote = "Gang masih sepi.";
+  const start = scene.what.indexOf(quote);
+  addComment(scene, { id: "k1", quote, start, end: start + quote.length,
+    text: "Tambah bunyi kecil.", createdAt: "2026-12-25T00:00:00.000Z" });
+
+  const h = clean(sceneView(p, scene));
+  assert.ok(h.includes("scene-body-wrap") && h.includes("data-scene-backdrop"));
+  assert.ok(h.includes('data-action="open-comment-new"'));
+  assert.ok(h.includes("comment-mark") && h.includes(quote));
+  assert.ok(h.includes("Komentar") && h.includes("1 belum selesai"));
+  assert.ok(h.includes("Tambah bunyi kecil."));
+  assert.ok(h.includes('data-sheet="comment-new"'));
+  assert.ok(h.includes('data-sheet="comment-k1"'));
+  assert.ok(h.includes("Tandai selesai") && h.includes("Hapus"));
+
+  setCommentResolved(scene, "k1", true);
+  assert.ok(!sceneBodyHighlightHTML(scene).includes("comment-mark"));
+  assert.ok(commentsListHTML(scene).includes("Selesai"));
+  assert.ok(commentsListHTML(scene).includes("Buka lagi"));
+
+  setCommentResolved(scene, "k1", false);
+  scene.what = "Laras membuka warung. Gang mulai ramai.";
+  assert.ok(!sceneBodyHighlightHTML(scene).includes("comment-mark"));
+  const detached = commentsListHTML(scene);
+  assert.ok(detached.includes("Tidak menempel"));
+  assert.ok(detached.includes(quote)); // kutipan tetap terbaca
+});

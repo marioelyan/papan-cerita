@@ -371,6 +371,70 @@ textarea.scene-body { border-bottom: 0; font-size: 17px; line-height: 1.68;
   min-height: 132px; padding: 10px 2px 8px; }
 textarea.scene-body:focus, textarea.title:focus, textarea.beat-text:focus { border-bottom: 0; }
 
+/* Komentar isi adegan: teal lembut, bukan kuning mencolok dan tidak
+   meminjam warna tag ketukan/adegan/lepas/kata. Sorotan di lapisan
+   belakang textarea dengan metrik huruf yang persis sama. */
+:root {
+  --comment-text: #176b6b; --comment-bg: rgba(42,140,140,.17);
+  --comment-bg-strong: rgba(42,140,140,.30); --comment-line: rgba(23,107,107,.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --comment-text: #8fd8d2; --comment-bg: rgba(72,170,168,.24);
+    --comment-bg-strong: rgba(72,170,168,.40); --comment-line: rgba(143,216,210,.65);
+  }
+}
+.tag.comment { color: var(--comment-text); background: var(--comment-bg); }
+.tag.comment-done, .tag.comment-detached { color: var(--muted); background: var(--surface-2); }
+.scene-body-wrap { position: relative; }
+.scene-body-backdrop {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden;
+  pointer-events: none; color: transparent;
+  font: inherit; font-size: 17px; line-height: 1.68; letter-spacing: 0;
+  padding: 10px 2px 8px; white-space: pre-wrap;
+  overflow-wrap: break-word; word-break: break-word; tab-size: 4;
+}
+.scene-body-wrap textarea.scene-body {
+  position: relative; z-index: 1; background: transparent;
+  overflow-wrap: break-word; word-break: break-word; tab-size: 4;
+}
+.scene-body-wrap textarea.scene-body::selection { background: var(--comment-bg-strong); }
+.comment-mark { color: transparent; background: var(--comment-bg);
+  border-bottom: 2px dotted var(--comment-line); border-radius: 3px; }
+.comment-mark.is-overlap { background: var(--comment-bg-strong); }
+.backdrop-sentinel { color: transparent; }
+.comment-add {
+  position: absolute; z-index: 6; transform: translate(-50%, 0);
+  min-height: 42px; padding: 8px 16px; border-radius: 999px;
+  background: var(--surface); color: var(--comment-text);
+  border: 1px solid var(--comment-line);
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  font-size: 14.5px; font-weight: 650; white-space: nowrap;
+}
+.comment-add:active { opacity: .65; }
+.comments-head { margin-top: 24px; }
+.comment-item { padding: 13px 2px 5px; border-bottom: 1px solid var(--line);
+  border-radius: 10px; }
+.comment-item.is-active { background: var(--comment-bg); }
+.comment-item.is-resolved { opacity: .62; }
+.comment-open { width: 100%; display: block; text-align: left; padding: 0; }
+.comment-open:active { opacity: .6; }
+.comment-quote { display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden;
+  color: var(--muted); font-size: 14.5px; line-height: 1.5;
+  border-left: 3px solid var(--comment-line); padding-left: 10px; }
+.comment-text { display: block; font-size: 15.5px; line-height: 1.55; margin-top: 8px;
+  white-space: pre-wrap; overflow-wrap: break-word; }
+.comment-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  color: var(--faint); font-size: 13px; margin-top: 7px; }
+.comment-actions { display: flex; align-items: center; gap: 22px; }
+.comment-actions .text-btn { min-height: 40px; padding: 7px 2px; }
+.comment-actions .comment-delete { margin-top: 0; }
+.comment-quote.sheet-quote { margin-top: 10px; }
+.comment-sheet-text { font-size: 16px; line-height: 1.6; margin-top: 14px;
+  white-space: pre-wrap; overflow-wrap: break-word; }
+.comment-save { margin-top: 8px; }
+
 .emo-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 2px 4px; }
 .emo-pill { min-height: 38px; padding: 7px 15px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--faint); font-size: 14px; font-weight: 600; }
@@ -612,6 +676,7 @@ input[type="password"]:focus { outline: none; border-bottom-color: var(--muted);
   .stage-inner header.top { margin: 0 -12px; padding-left: 4px; padding-right: 12px; }
   .stage-inner textarea.title { font-size: 28px; }
   .stage-inner textarea.scene-body { min-height: 300px; font-size: 17.5px; }
+  .stage-inner .scene-body-backdrop { font-size: 17.5px; }
   .stage-inner textarea.beat-text { min-height: 84px; }
   /* Bidang adegan kosong: label kecil + daftar garis rambut yang
      sama dengan baris adegan lain. Baris tambah membuka daftarnya,

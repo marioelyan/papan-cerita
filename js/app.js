@@ -8,8 +8,10 @@ import {
   removeCharacter, removeScene, reorderScene, sceneById, sceneWordCount, slugify, touch,
 } from "./model.js";
 import {
-  beatView, boardView, bottomNav, characterView, charactersView, checkView,
-  esc, identityView, looseView, num, projectsView, sceneView, settingsView,
+  beatView, boardView, bottomNav, cadanganSheet, characterView, charactersView,
+  checkView, desktopBoardView, desktopHead, desktopHomeView, desktopSidebar,
+  desktopTabs, esc, identityView, looseView, num, projectsView, sceneView,
+  settingsView,
 } from "./views.js";
 import {
   freshSyncState, githubClient, markDirty, normalizeSyncState, parseRepo,
@@ -36,11 +38,11 @@ let syncTimer = null;
 const persistSync = () => db.setMeta("sync", syncState).catch(() => {});
 
 function paintDot() {
-  const el = root.querySelector("[data-sync-dot]");
-  if (!el) return;
   const dot = syncDot(syncState, syncing);
-  el.className = `sync-dot ${dot}`;
-  el.hidden = !dot;
+  root.querySelectorAll("[data-sync-dot]").forEach((el) => {
+    el.className = `sync-dot ${dot}`;
+    el.hidden = !dot;
+  });
 }
 
 function scheduleSync(delay = 4000) {
@@ -121,7 +123,11 @@ function go(next, { replace = false } = {}) {
   window.scrollTo(0, 0);
 }
 
+const desktopQuery = matchMedia("(min-width: 1024px)");
+let keepScroll = false;
+
 function render() {
+  if (desktopQuery.matches) return renderDesktop();
   const s = screen();
   if (s.kind === "settings") {
     root.innerHTML = settingsView(syncState, { hasToken: Boolean(syncToken), syncing }) +
@@ -171,6 +177,82 @@ function render() {
   growAll();
 }
 
+
+// Desktop: rel kiri, tab di atas, detail di panel kanan. Keadaan layar
+// yang sama dengan telepon, hanya susunannya yang memanfaatkan lebar.
+function renderDesktop() {
+  const s = screen();
+  const dot = syncDot(syncState, syncing);
+  const scrolls = keepScroll
+    ? [...root.querySelectorAll(".desktop-side, .desktop-main, .desktop-panel")]
+        .map((el) => el.scrollTop)
+    : null;
+  keepScroll = false;
+
+  let main = "";
+  let panel = "";
+  let mainClass = "";
+
+  const tabMain = (tab, selected = {}) => {
+    mainClass = `tab-${tab}`;
+    const body = {
+      cerita: () => `<div class="reading">${identityView(project)}</div>`,
+      papan: () => desktopBoardView(project, selected),
+      tokoh: () => charactersView(project, selected.characterId || ""),
+      periksa: () => `<div class="reading">${checkView(project)}</div>`,
+    }[tab]();
+    // Layar Cerita sudah membawa judul, logline, dan tagnya sendiri.
+    return `${tab === "cerita" ? "" : desktopHead(project)}${desktopTabs(tab)}${body}`;
+  };
+
+  if (s.kind === "settings") {
+    mainClass = "tab-pengaturan";
+    main = `<div class="reading">${settingsView(syncState,
+      { hasToken: Boolean(syncToken), syncing })}</div>`;
+  } else if (s.kind === "projects" || !project) {
+    main = projects.length ? desktopHomeView() : projectsView([]);
+  } else if (s.kind === "tab") {
+    main = tabMain(s.tab || "papan");
+  } else {
+    // Detail membuka panel kanan; isi tengah tetap tab asalnya.
+    const prev = stack[stack.length - 2];
+    const under = prev?.kind === "tab" ? prev.tab
+      : s.kind === "character" ? "tokoh" : (s.tab || "papan");
+    const selected = {
+      beatId: s.kind === "beat" ? s.beatId : null,
+      sceneId: s.kind === "scene" ? s.sceneId : "",
+      characterId: s.kind === "character" ? s.characterId : "",
+    };
+    if (s.kind === "beat") panel = beatView(project, beatById(s.beatId));
+    else if (s.kind === "loose") panel = looseView(project);
+    else if (s.kind === "scene") {
+      const sc = sceneById(project, s.sceneId);
+      if (!sc) { stack.pop(); return renderDesktop(); }
+      panel = sceneView(project, sc);
+      if (sc.beatId !== null) selected.beatId = sc.beatId;
+    } else if (s.kind === "character") {
+      const c = characterById(project, s.characterId);
+      if (!c) { stack.pop(); return renderDesktop(); }
+      panel = characterView(project, c);
+    }
+    main = tabMain(under === "cerita" ? "papan" : under, selected);
+  }
+
+  root.innerHTML = `
+    <div class="desktop${panel ? " has-panel" : ""}">
+      ${desktopSidebar(projects, project?.id || "",
+        { dot, settings: s.kind === "settings" })}
+      <section class="desktop-main ${mainClass}">${main}</section>
+      ${panel ? `<aside class="desktop-panel" aria-label="Detail">${panel}</aside>` : ""}
+      ${cadanganSheet()}
+    </div>`;
+  growAll();
+  if (scrolls) {
+    root.querySelectorAll(".desktop-side, .desktop-main, .desktop-panel")
+      .forEach((el, i) => { el.scrollTop = scrolls[i] || 0; });
+  }
+}
+
 // Bidang tulis memanjang mengikuti isi, tanpa lubang kosong.
 function grow(el) {
   if (!el) return;
@@ -196,6 +278,7 @@ function showSheet(name) {
 }
 function renderInPlace(sheetName = "") {
   const y = window.scrollY;
+  keepScroll = true;
   render();
   window.scrollTo(0, y);
   if (sheetName) showSheet(sheetName);
@@ -519,10 +602,21 @@ root.addEventListener("keydown", (e) => {
 root.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") onField(e); });
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  const openSheet = root.querySelector(".picker:not([hidden])");
   root.querySelector(".info-bubble")?.setAttribute("hidden", "");
   root.querySelector(".info-btn")?.setAttribute("aria-expanded", "false");
   root.querySelectorAll(".picker").forEach((el) => el.setAttribute("hidden", ""));
+  // Di desktop Esc berikutnya menutup panel detail, kembali ke papannya.
+  if (!openSheet && desktopQuery.matches &&
+      ["beat", "loose", "scene", "character"].includes(screen().kind)) {
+    saveNow().catch(() => {});
+    stack.pop();
+    render();
+  }
 });
+// Melewati batas desktop/telepon menggambar ulang susunannya saja;
+// data dan layar yang sedang dibuka tidak berubah.
+desktopQuery.addEventListener("change", () => render());
 
 // Jangan sampai isian terakhir hilang saat aplikasi ditutup.
 addEventListener("pagehide", () => { if (project) db.saveProject(project); });

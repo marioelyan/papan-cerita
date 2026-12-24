@@ -202,3 +202,43 @@ test("Periksa: bahasa papan, tag jumlah, bersih tidak tampil, tanpa skor", () =>
   assert.ok(empty.includes("Tiang yang belum berdiri"));
   assert.ok(empty.includes("Belum diisi."));
 });
+
+import {
+  cadanganSheet, desktopBoardView, desktopHead, desktopHomeView,
+  desktopSidebar, desktopTabs,
+} from "../js/views.js";
+
+test("desktop: rel kiri, tab, kepala, papan tiga kolom + jalur lepas", () => {
+  const p = exampleProject();
+  const side = clean(desktopSidebar([p], p.id, { dot: "pending" }));
+  assert.ok(side.includes("Papan Cerita") && side.includes("Cerita baru"));
+  assert.ok(side.includes("Warung Terakhir di Ujung Gang"));
+  assert.ok(side.includes('tag beat">12/15 ketukan'));
+  assert.ok(side.includes("Cadangan") && side.includes("Cerita contoh"));
+  assert.ok(side.includes("Pengaturan") && side.includes("sync-dot pending"));
+  assert.ok(side.includes("is-selected"));
+
+  const tabs = clean(desktopTabs("papan"));
+  for (const label of ["Cerita", "Papan", "Tokoh", "Periksa"])
+    assert.ok(tabs.includes(`>${label}</button>`), `tab ${label} hilang`);
+  assert.ok(tabs.includes('data-id="papan" aria-current="page"'));
+
+  const head = clean(desktopHead(p));
+  assert.ok(head.includes(p.title) && head.includes(p.logline));
+  assert.ok(/tag word">\d+ kata/.test(head));
+
+  const board = clean(desktopBoardView(p, { beatId: 9 }));
+  assert.equal(count(board, 'class="act"'), 3);
+  assert.equal(count(board, "beat-row"), 15);
+  assert.equal(count(board, "pillar-no"), 5);
+  assert.ok(board.includes("loose-lane") && board.includes("Adegan lepas"));
+  assert.ok(board.includes("2 lepas"));
+  assert.ok(board.includes("is-selected"));        // baris terpilih tertandai
+  assert.equal(count(board, 'class="fab"'), 1);
+
+  const empty = clean(desktopBoardView(createProject("")));
+  assert.ok(empty.includes("Belum ada adegan lepas."));
+  assert.ok(clean(desktopHomeView()).includes("Pilih cerita di kiri"));
+  assert.ok(clean(cadanganSheet()).includes('data-sheet="cadangan"'));
+  assert.ok(clean(desktopSidebar([], "")).includes("Belum ada cerita."));
+});

@@ -95,19 +95,7 @@ export function projectsView(projects) {
     <button class="text-btn muted-btn quiet-link" data-action="load-example">Cerita contoh</button>
     <p class="footnote">Tersimpan di perangkat ini saja.</p>
 
-    ${sheet("cadangan", "Cadangan", `
-      <div class="list">
-        <button class="picker-row export-choice" data-action="export-all">
-          <span class="row-main">Ekspor cadangan
-            <span class="choice-sub">Semua cerita, buat disimpan di tempat aman</span></span>
-          <span class="row-end">JSON</span>
-        </button>
-        <button class="picker-row export-choice" data-action="import">
-          <span class="row-main">Impor
-            <span class="choice-sub">Memulihkan dari berkas cadangan</span></span>
-          <span class="row-end">JSON</span>
-        </button>
-      </div>`, "Batal")}`;
+    ${cadanganSheet()}`;
 }
 
 // --- Cerita (identitas) -----------------------------------------------------
@@ -219,12 +207,12 @@ export function identityView(p) {
 
 // --- Papan ------------------------------------------------------------------
 
-function beatRow(p, b) {
+function beatRow(p, b, selected = false) {
   const v = p.beats[b.id];
   const scenes = scenesOf(p, b.id);
   const preview = v.text.trim() || scenes[0]?.title?.trim() || "";
   const words = beatWordCount(p, b.id);
-  return `<button class="beat-row${isPillar(b.id) ? " pillar" : ""}${preview ? "" : " is-empty"}"
+  return `<button class="beat-row${isPillar(b.id) ? " pillar" : ""}${preview ? "" : " is-empty"}${selected ? " is-selected" : ""}"
       data-action="open-beat" data-id="${b.id}">
     ${beatNo(b.id)}
     <span class="row-main">
@@ -258,10 +246,10 @@ export function boardView(p) {
 
 // --- Adegan -----------------------------------------------------------------
 
-export function sceneCard(s) {
+export function sceneCard(s, selected = false) {
   const e = EMOTIONS[s.emotion];
   const words = sceneWordCount(s);
-  return `<button class="scene-row" data-action="open-scene" data-id="${s.id}">
+  return `<button class="scene-row${selected ? " is-selected" : ""}" data-action="open-scene" data-id="${s.id}">
     <span class="row-main">
       <span class="row-title">${esc(s.title) || "Adegan tanpa judul"}</span>
       ${s.what.trim() ? `<span class="scene-preview">${esc(s.what)}</span>` : ""}
@@ -409,12 +397,12 @@ const presentRow = (s) => `
     <span class="chev">›</span>
   </button>`;
 
-export function charactersView(p) {
+export function charactersView(p, selectedId = "") {
   return `
     ${p.characters.length ? `<div class="list character-list">${p.characters.map((c) => {
       const n = scenesWith(p, c).length;
       const preview = c.want.trim() || c.summary.trim();
-      return `<button class="row-item character-row" data-action="open-character" data-id="${c.id}">
+      return `<button class="row-item character-row${c.id === selectedId ? " is-selected" : ""}" data-action="open-character" data-id="${c.id}">
         <span class="row-main">
           <span class="row-title">${esc(c.name) || "Tanpa nama"}</span>
           ${preview ? `<span class="scene-preview">${esc(preview)}</span>` : ""}
@@ -544,7 +532,7 @@ export const TABS = [
   { id: "periksa", label: "Periksa", glyph: "✓" },
 ];
 
-export const APP_VERSION = "8";
+export const APP_VERSION = "9";
 
 // Navigasi bawah selalu ada. Di dalam cerita empat tab cerita plus
 // Pengaturan; di tingkat atas Daftar plus Pengaturan. Titik sinkron
@@ -645,3 +633,113 @@ export function settingsView(sync, { hasToken = false, syncing = false } = {}) {
 }
 
 export { beatFilled };
+
+// --- Desktop (≥1024px) ------------------------------------------------------
+// Shell yang sama bahasanya: rel kiri daftar cerita, tab di atas isi,
+// papan tiga kolom babak, detail di panel kanan. Telepon tidak memakai
+// fungsi-fungsi ini sama sekali.
+
+export function cadanganSheet() {
+  return sheet("cadangan", "Cadangan", `
+      <div class="list">
+        <button class="picker-row export-choice" data-action="export-all">
+          <span class="row-main">Ekspor cadangan
+            <span class="choice-sub">Semua cerita, buat disimpan di tempat aman</span></span>
+          <span class="row-end">JSON</span>
+        </button>
+        <button class="picker-row export-choice" data-action="import">
+          <span class="row-main">Impor
+            <span class="choice-sub">Memulihkan dari berkas cadangan</span></span>
+          <span class="row-end">JSON</span>
+        </button>
+      </div>`, "Batal");
+}
+
+export function desktopSidebar(projects, currentId, { dot = "", settings = false } = {}) {
+  const dotLabel = { pending: "ada perubahan belum terkirim",
+    syncing: "sedang menyinkronkan", failed: "sinkron gagal, perlu kamu" }[dot];
+  return `
+  <aside class="desktop-side">
+    <div class="side-brand">Papan Cerita</div>
+    <button class="btn empty-main side-new" data-action="new-project">Cerita baru</button>
+    <nav class="side-list" aria-label="Daftar cerita">${projects.map((p) => {
+      const g = progress(p);
+      return `<button class="side-story${p.id === currentId ? " is-selected" : ""}"
+          data-action="open-project" data-id="${p.id}"
+          ${p.id === currentId ? 'aria-current="page"' : ""}>
+        <span class="side-story-title">${esc(p.title) || "Tanpa judul"}</span>
+        <span class="tags">${tag("beat", `${g.filled}/15 ketukan`, g.filled)}${tag("scene", `${num(g.scenes)} adegan`, g.scenes)}${g.loose ? tag("loose", `${num(g.loose)} lepas`, g.loose) : ""}</span>
+      </button>`;
+    }).join("") || `<p class="quiet">Belum ada cerita.</p>`}
+    </nav>
+    <div class="side-foot">
+      <button class="side-foot-row" data-action="open-sheet" data-id="cadangan">
+        <span>Cadangan</span><span class="side-foot-sub">Ekspor · Impor</span></button>
+      <button class="side-foot-row" data-action="load-example">
+        <span>Cerita contoh</span></button>
+      <button class="side-foot-row side-settings${settings ? " is-selected" : ""}"
+          data-action="settings" ${settings ? 'aria-current="page"' : ""}
+          aria-label="Pengaturan${dotLabel ? `, ${dotLabel}` : ""}">
+        <span class="gear">⚙︎<span class="sync-dot ${dot}" data-sync-dot ${dot ? "" : "hidden"}></span></span>
+        <span>Pengaturan</span></button>
+    </div>
+  </aside>`;
+}
+
+export function desktopTabs(active) {
+  return `<nav class="desktop-tabs" aria-label="Bagian cerita">${TABS.map((t) => `
+    <button data-action="tab" data-id="${t.id}" ${t.id === active ? 'aria-current="page"' : ""}>${t.label}</button>`).join("")}
+  </nav>`;
+}
+
+export function desktopHead(p) {
+  const g = progress(p);
+  const words = projectWordCount(p);
+  return `
+    <header class="desktop-head">
+      <h1>${esc(p.title) || "Tanpa judul"}</h1>
+      ${p.logline.trim() ? `<p class="desktop-logline">${esc(p.logline)}</p>` : ""}
+      <div class="tags">${tag("beat", `${g.filled}/15 ketukan`, g.filled)}${tag("scene", `${num(g.scenes)} adegan`, g.scenes)}${g.loose ? tag("loose", `${num(g.loose)} lepas`, g.loose) : ""}${tag("word", `${num(words)} kata`, words)}</div>
+    </header>`;
+}
+
+export function desktopBoardView(p, { beatId = null, sceneId = "" } = {}) {
+  const loose = scenesOf(p, null);
+  return `
+    <div class="board-acts">${ACTS.map((act) => `
+      <section class="act">
+        <h2 class="act-label">${act.name}</h2>
+        <div class="list">${BEATS.filter((b) => b.act === act.n)
+          .map((b) => beatRow(p, b, b.id === beatId)).join("")}</div>
+      </section>`).join("")}
+    </div>
+    <section class="loose-lane">
+      <div class="loose-lane-head">
+        <h2>Adegan lepas</h2>
+        ${tag("loose", `${num(loose.length)} lepas`, loose.length)}
+        <button class="text-btn muted-btn" data-action="open-loose">Lihat semua ›</button>
+      </div>
+      ${loose.length
+        ? `<div class="loose-lane-list">${loose.map((s) => sceneCard(s, s.id === sceneId)).join("")}</div>`
+        : `<p class="quiet">Belum ada adegan lepas.</p>`}
+    </section>
+    <button class="fab" data-action="add-scene" data-beat=""
+      aria-label="Adegan lepas baru">+</button>`;
+}
+
+export function desktopHomeView() {
+  return `
+    <div class="empty-screen desktop-home">
+      <div class="empty-center">
+        <h1>Papan Cerita</h1>
+        <p>Pilih cerita di kiri, atau mulai dari gambaran besar,
+          atau satu adegan yang sudah kebayang.</p>
+        <button class="btn empty-main" data-action="new-project">Cerita baru</button>
+        <button class="text-btn muted-btn empty-example" data-action="load-example">Muat cerita contoh</button>
+      </div>
+      <div class="empty-foot">
+        <p>Cerita tersimpan di perangkat ini saja.</p>
+        <button class="text-btn muted-btn" data-action="import">Impor cadangan</button>
+      </div>
+    </div>`;
+}
